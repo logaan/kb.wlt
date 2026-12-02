@@ -72,13 +72,8 @@ if [[ -z "$volume" ]]; then
     printf 'No mounted UF2 volumes found. Enter the board bootloader or pass a volume path.\n' >&2
     exit 1
   fi
-  if [[ ${#volumes[@]} -eq 1 ]]; then
-    volume=${volumes[0]}
-    printf 'Selected bootloader: %s\n' "$volume"
-  else
-    index=$(choose 'Bootloader' "$(printf '%-20s  %s' Model Volume)")
-    volume=${volumes[index]}
-  fi
+  index=$(FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= choose 'Bootloader' "$(printf '%-20s  %s' Model Volume)")
+  volume=${volumes[index]}
 fi
 
 printf 'Checking bootloader volume: %s\n' "$volume"

@@ -15,7 +15,7 @@
 
 ### Changed
 
-- The flash helper offers fuzzy-searchable firmware and bootloader tables using fzf and automatically selects a sole mounted bootloader.
+- The flash helper offers fuzzy-searchable firmware and bootloader tables using fzf and waits for confirmation even when only one bootloader is mounted.
 - Toucan and Paintbrush half images and build targets now use `left` and `right`, such as `toucan-left.uf2` and `paintbrush-right.uf2`.
 
 - Paintbrush OLEDs use the Toucan Braille interface with a portrait layout for live chord previews and menus. Linked halves follow the active host’s display.
