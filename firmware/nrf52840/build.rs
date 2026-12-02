@@ -23,8 +23,10 @@ fn main() {
     {
         let (key, file) = if keyboard {
             ("KB_KEYBOARD_WASM", "toucan-keymap/keyboard.core.wasm")
-        } else {
+        } else if env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
             ("KB_BRAILLE_WASM", "braille.core.wasm")
+        } else {
+            ("KB_BRAILLE_WASM", "paintbrush-half/braille.core.wasm")
         };
         let path = env::var_os(key)
             .map(PathBuf::from)

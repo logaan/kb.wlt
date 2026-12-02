@@ -876,3 +876,70 @@ fn typing_preview_leaves_no_output_blank_and_names_real_actions() {
         session.cancel(0);
     }
 }
+
+const PAINTBRUSH_HALF: &[u8] =
+    include_bytes!("../../../clients/components/generated/paintbrush-half/braille.core.wasm");
+
+#[test]
+fn paintbrush_portrait_and_receiver_guests_map_every_cell_identically() {
+    let mut half = BrailleComponent::new(PAINTBRUSH_HALF).unwrap();
+    let mut receiver = BrailleComponent::new(PAINTBRUSH).unwrap();
+    for cell in 0..=511 {
+        assert_eq!(
+            half.map_cell(cell).unwrap(),
+            receiver.map_cell(cell).unwrap(),
+            "cell {cell}"
+        );
+    }
+}
+
+#[test]
+fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
+    let mut guest = BrailleComponent::new(PAINTBRUSH_HALF).unwrap();
+    for (name, screen, selection, shortcut, expected) in [
+        ("home", 0, 0u16, 0, "Solo L"),
+        ("typing", 1, 0, 0, "a"),
+        ("menu", 7, 2, 0, "Clear"),
+        ("reference", 4, 257, 0, "B"),
+        ("help", 13, 9, 0, "Open"),
+        ("mode", 0, 0, 1, "3 Trio"),
+        ("host", 0, 0, 2, "6 USB"),
+        ("uf2", 14, 3, 0, "Enter"),
+    ] {
+        let mut model = [0; 23];
+        model[0] = screen;
+        model[1..3].copy_from_slice(&selection.to_le_bytes());
+        model[3] = 1;
+        model[7..10].copy_from_slice(&[3, 82, 66]);
+        model[15] = 7;
+        model[18..].copy_from_slice(&[1, shortcut, 1, 6, 3]);
+        let scene = guest.render(32, 128, &model, "a").unwrap();
+        let bytes = scene.as_slice();
+        assert!(
+            labels(bytes).contains(&expected),
+            "{name} {:?}",
+            labels(bytes)
+        );
+        for cmd in commands(bytes) {
+            let x = usize::from(u16::from_le_bytes([cmd[1], cmd[2]]));
+            let y = usize::from(u16::from_le_bytes([cmd[3], cmd[4]]));
+            assert!(x < 32 && y < 128, "{name} {cmd:?}");
+            if cmd[0] == 3 {
+                let (w, h) = [(4, 6), (5, 8), (6, 10), (4, 6)][usize::from(cmd[6])];
+                assert!(
+                    x + usize::from(cmd[7]) * w <= 32 && y + h <= 128,
+                    "{name} {cmd:?}"
+                );
+            }
+        }
+    }
+    let view = Viewport {
+        width: 32,
+        height: 128,
+        host_switch: true,
+    };
+    for cell in [SPACE | 8, SPACE | 32, SPACE | 57] {
+        let next = guest.navigate(4, 256, cell, view).unwrap();
+        assert_eq!((next >> 8) as u16, 257);
+    }
+}

@@ -943,11 +943,7 @@ Def display-help Fn {w: s64 h: s64 selected: s64}
          frame range(0 count))}
     display-bar(frame w h 13)
 
-Export {iface: "kb:firmware/display@0.1.0"
-        name: render
-        params: {width: u16 height: u16 model: list(u8) detail: string}
-        result: tuple(list(command) list(string))}
-Def render Fn {width: u16 height: u16 model: list(u8) detail: string}
+Def display-main Fn {width: u16 height: u16 model: list(u8) detail: string}
   Let {w: display-width(width) h: display-height(height)
        screen: display-get(model 0 0)
        selected: to-s64(display-get-wide(model 1))
@@ -1046,8 +1042,8 @@ Def display-letter-index Fn {cell: u16 fallback: s64}
 Def display-reference-move Fn {screen: u8 selected: u16 command: s64 cell: u16 w: s64 h: s64}
   Let {section: min(div(to-s64(selected) 256) sub(display-section-count 1)) index: rem(to-s64(selected) 256)
        last: sub(display-section-length(section) 1)
-       cols: If eq(screen 5) 1 display-reference-cols(section display-wide(w))
-       page: If eq(screen 5) 1 display-reference-page(section w h)
+       cols: If If eq(w 32) true eq(screen 5) 1 display-reference-cols(section display-wide(w))
+       page: If If eq(w 32) true eq(screen 5) 1 display-reference-page(section w h)
        moved: Match command [
          (1 sub(index 1)) (2 add(index 1))
          (3 sub(index cols)) (4 add(index cols))
@@ -1102,7 +1098,7 @@ Def navigate-action Fn {screen: u8 selected: u16 action: navigation view: viewpo
 
 Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: viewport}
   Match view [({width: width height: height host-switch: host-switch}
-  Let {w: display-width(width) h: display-height(height)
+  Let {w: If eq(width 32) 32 display-width(width) h: display-height(height)
        shortcut: display-menu-shortcut(cell)
        editor: If eq(screen 11) true eq(screen 12)}
     If lt(screen 2)
@@ -1122,4 +1118,4 @@ Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: v
     If If If eq(shortcut 15) host-switch gt(shortcut 0) If eq(screen 2) true eq(screen 6) false
       display-result(shortcut 0 0)
     If eq(command 10) display-menu-open(screen selected)
-      display-menu-move(screen selected command display-menu-rows(screen w h host-switch) host-switch))]
+      display-menu-move(screen selected command If eq(w 32) 1 display-menu-rows(screen w h host-switch) host-switch))]

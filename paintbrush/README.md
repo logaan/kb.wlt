@@ -13,7 +13,9 @@ Hold the two middle bottom-row keys together for one second, then release. Count
 | 3 | Trio. Set both halves to Trio and connect the Paintbrush Prospector to the computer by USB. |
 | 4 | Host selection. Available in Solo and on the Duo left half. |
 
-In host selection, the four top-row keys select BT 1 through BT 4. The first bottom-row key selects BT 5 and the second selects USB. The fourth bottom-row key cancels either picker. For Bluetooth, select a slot and pair **Paintbrush Left** or **Paintbrush Right** on the computer. For USB, plug the hosting half into the computer with a data cable. For Duo and Trio, the inter-board links connect automatically. The OLED shows the mode, destination and link status.
+In host selection, the four top-row keys select BT 1 through BT 4. The first bottom-row key selects BT 5 and the second selects USB. The fourth bottom-row key cancels either picker. For Bluetooth, select a slot and pair **Paintbrush Left** or **Paintbrush Right** on the computer. For USB, plug the hosting half into the computer with a data cable. For Duo and Trio, the inter-board links connect automatically.
+
+The portrait OLED uses the Toucan Braille interface. At rest it shows the connection and battery status. While you chord, it shows the Braille cell and character preview. After release the output stays on screen for one second. In Duo the right screen follows the left half’s typing and menus. In Trio both screens follow the Prospector, including touch navigation. Flash the matching images on all participating boards for display synchronization.
 
 In Solo, tap the inner bottom key for Space. Hold it alone for 400 ms to use dot 8 on the left or dot 7 on the right. For a Space chord, press another key before the hold threshold.
 
@@ -43,11 +45,11 @@ For subsequent Prospector updates, keep it connected by USB and open **Main Menu
 
 In Trio, keep the Prospector on USB and power the halves from USB or batteries. The computer sees **kb.wlt Split Receiver**. In Solo or Duo with USB selected, the hosting half types as **kb.wlt Paintbrush USB**.
 
-## Receiver menus
+## Braille menus
 
 Hold Space and chord **⠟** to open the Braille menu. Release the dots to choose another chord while keeping Space held.
 
-In menus, Space+**⠁** goes to the previous item, Space+**⠈** goes to the next item, Space+**⠑** opens the selected item, and Space+**⠃** goes back. **⠓** opens Help. Menu chords stay on the receiver. Release all keys before resuming typing. Settings and bindings save asynchronously. Bluetooth reconnection and pairing reset are available in Configuration.
+In menus, Space+**⠁** goes to the previous item, Space+**⠈** goes to the next item, Space+**⠑** opens the selected item, and Space+**⠃** goes back. **⠓** opens Help. The active host handles menu chords. Release all keys before resuming typing. Settings and bindings save asynchronously. Bluetooth reconnection and pairing reset are available in Configuration.
 
 The Prospector uses the shared landscape ST7789 driver and LVGL renderer. On a touch-wired Prospector, tap to open the menu or selected item, swipe to navigate, and hold to go back. Touch can enter the local UF2 bootloader through **Main Menu → Debug → UF2 Bootloader** while the halves are disconnected. Touch still needs hardware validation. [Prospector wiring](../firmware/README.md)
 

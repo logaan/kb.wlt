@@ -36,7 +36,11 @@ impl Scene {
         &self.bytes[..usize::from(self.len)]
     }
 
-    #[cfg(any(feature = "lvgl-tft", feature = "lvgl-mip"))]
+    #[cfg(any(
+        feature = "lvgl-tft",
+        feature = "lvgl-mip",
+        feature = "paintbrush-oled"
+    ))]
     pub(crate) fn commands(&self) -> impl Iterator<Item = Command<'_>> {
         let mut bytes = self.as_bytes();
         core::iter::from_fn(move || {

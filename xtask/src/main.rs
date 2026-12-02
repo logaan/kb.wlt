@@ -88,7 +88,7 @@ fn check() -> Result {
         "--workspace",
         "--locked",
         "--features",
-        "kb-display/lvgl",
+        "kb-display/lvgl,kb-display/paintbrush-oled",
     ]))?;
     checked(Command::new("cargo").current_dir(root()).args([
         "check",
@@ -100,7 +100,7 @@ fn check() -> Result {
         "-p",
         "kb-display",
         "--features",
-        "kb-display/lvgl",
+        "kb-display/lvgl,kb-display/paintbrush-oled",
         "--target",
         "thumbv7em-none-eabihf",
     ]))
@@ -133,7 +133,12 @@ fn build(name: &str, options: &[String]) -> Result {
     };
     let artifact_name = format!("{name}{suffix}");
     let component_dir = root.join("target/components").join(&artifact_name);
-    let artifacts = compile_firmware(&source.canonicalize()?, &component_dir, target.contract)?;
+    let source = source.canonicalize()?;
+    let artifacts = if target.binary == "paintbrush-satellite" {
+        kb_component_build::compile_paintbrush_half(&source, &component_dir)?
+    } else {
+        compile_firmware(&source, &component_dir, target.contract)?
+    };
     probe::check(
         target.contract,
         core::slice::from_ref(&artifacts.core_path),

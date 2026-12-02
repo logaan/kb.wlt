@@ -2,6 +2,9 @@
 
 #[cfg(any(feature = "lvgl-tft", feature = "lvgl-mip"))]
 pub mod lvgl;
+#[cfg(feature = "paintbrush-oled")]
+#[path = "../../../paintbrush/display/oled.rs"]
+pub mod paintbrush_oled;
 pub mod scene;
 #[cfg(feature = "lvgl-tft")]
 pub mod st7789;

@@ -10,6 +10,7 @@ cd "$repo_dir"
 cargo build --locked -p xtask
 xtask="$repo_dir/target/debug/xtask"
 "$xtask" probe braille --display clients/components/generated/braille.core.wasm
+"$xtask" probe braille --display clients/components/generated/paintbrush-half/braille.core.wasm
 "$xtask" probe keyboard --display clients/components/generated/toucan-keymap/keyboard.core.wasm
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT

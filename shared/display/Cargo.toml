@@ -7,6 +7,10 @@ edition.workspace = true
 lvgl = ["lvgl-tft", "lvgl-mip"]
 lvgl-tft = []
 lvgl-mip = []
+paintbrush-oled = ["dep:embedded-graphics"]
+
+[dependencies]
+embedded-graphics = { version = "0.8.2", optional = true }
 
 [build-dependencies]
 cc = "1"

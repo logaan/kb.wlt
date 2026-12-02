@@ -15,6 +15,8 @@
 
 ### Changed
 
+- Paintbrush OLEDs use the Toucan Braille interface with a portrait layout for live chord previews and menus. Linked halves follow the active host’s display.
+
 - The live Braille cell and its preview are centered together, with more space between the dots. Chords with no output leave the preview slot blank.
 - The emulator follows Toucan’s column stagger and thumb angles and places the Prospector above both halves.
 - Wavelet defines both kits’ display scenes and menu navigation. LVGL draws them on the Prospector and Toucan MIP.

@@ -8,6 +8,7 @@ output_dir=$(cd -- "$output_dir" && pwd)
 cargo build --locked -p kb-component-build >&2
 builder="$repo_dir/target/debug/kb-component-build"
 "$builder" firmware braille clients/components/braille/braille.wlt "$output_dir"
+"$builder" paintbrush-half clients/components/braille/braille.wlt "$output_dir/paintbrush-half"
 "$builder" firmware keyboard clients/components/toucan-keymap/toucan-keymap.wlt "$output_dir/toucan-keymap"
 "$builder" keyboard clients/components/passthrough/passthrough.wlt "$output_dir/passthrough"
 "$builder" keyboard clients/components/shift/shift.wlt "$output_dir/shift"

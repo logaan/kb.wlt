@@ -1,4 +1,6 @@
-use kb_component_build::{Contract, compile, compile_chain, compile_firmware, compile_optimized};
+use kb_component_build::{
+    Contract, compile, compile_chain, compile_firmware, compile_optimized, compile_paintbrush_half,
+};
 use std::path::Path;
 
 fn contract(name: &str) -> Result<Contract, String> {
@@ -25,10 +27,11 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     let artifacts = match args {
+        [command, source, output] if command == "paintbrush-half" => compile_paintbrush_half(Path::new(source), Path::new(output))?,
         [command, name, source, output] if command == "firmware" => compile_firmware(Path::new(source), Path::new(output), contract(name)?)?,
         [command, name, source, output] if command == "optimized" => compile_optimized(Path::new(source), Path::new(output), contract(name)?)?,
         [name, source, output] => compile(Path::new(source), Path::new(output), contract(name)?)?,
-        _ => return Err("usage: kb-component-build [optimized] <braille|keyboard> <source.wlt> <output-directory>\n       kb-component-build chain <braille|keyboard> <source.wlt> <downstream.wlt> <output-directory>".into()),
+        _ => return Err("usage: kb-component-build [firmware|optimized] <braille|keyboard> <source.wlt> <output-directory>\n       kb-component-build paintbrush-half <source.wlt> <output-directory>\n       kb-component-build chain <braille|keyboard> <source.wlt> <downstream.wlt> <output-directory>".into()),
     };
     println!(
         "{}\n{}",

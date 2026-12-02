@@ -1,6 +1,8 @@
 #![no_std]
 
 pub mod labels;
+#[path = "../../../paintbrush/firmware/view.rs"]
+pub mod paintbrush_view;
 
 use core::fmt::Write;
 use kb_core::{

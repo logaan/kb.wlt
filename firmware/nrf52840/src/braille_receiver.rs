@@ -38,6 +38,8 @@ pub async fn run<G: DisplayGuest>(
     let mut pending = Bounded::<KeyStroke, 128>::default();
     let mut input = InputGate::new();
     let mut displayed = None;
+    let mut oled_preview = kb_client_session::paintbrush_view::TypingPreview::default();
+    let mut published = None;
     loop {
         let accept = 128 - pending.len() >= MAX_OUTPUT;
         let Some((update, mut links)) = next(accept).await else {
@@ -58,6 +60,7 @@ pub async fn run<G: DisplayGuest>(
             update.cancel_chord,
         );
         if gate.cancel {
+            oled_preview.clear();
             OUTPUT.clear();
             pending = Default::default();
             if update.cancel_chord {
@@ -90,11 +93,13 @@ pub async fn run<G: DisplayGuest>(
                 crate::bootloader::enter_uf2().await;
             }
             if change.reset {
+                oled_preview.clear();
                 OUTPUT.clear();
                 pending = Default::default();
                 generation = crate::usb_hid::invalidate_pending_reports();
                 input.acknowledge_generation(generation);
             }
+            oled_preview.released(change.strokes.as_slice(), Instant::now().as_millis() as u32);
             if usb.ready() {
                 pending
                     .extend_from_slice(change.strokes.as_slice())
@@ -132,6 +137,11 @@ pub async fn run<G: DisplayGuest>(
                 Bounded::from_slice(&pending.as_slice()[sent..], KeyStroke::default()).unwrap();
         }
         let model = app.model(links);
+        let oled = oled_preview.show(model, links, Instant::now().as_millis() as u32);
+        if published != Some(oled) {
+            crate::split::publish_model(oled);
+            published = Some(oled);
+        }
         if displayed != Some(model) && present(client, model).is_ok() {
             displayed = Some(model);
         }

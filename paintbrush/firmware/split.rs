@@ -6,6 +6,7 @@ use crate::radio::Irqs;
 use crate::radio::device_id;
 use crate::radio::{Bonds, address, radio};
 use crate::radio::{Host, authenticate};
+use core::cell::Cell;
 #[cfg(not(feature = "prospector-display"))]
 use core::sync::atomic::{AtomicU8, Ordering};
 use embassy_executor::Spawner;
@@ -23,6 +24,7 @@ use embassy_nrf::interrupt::Priority;
 #[cfg(feature = "prospector-display")]
 use embassy_nrf::usb::{Driver, vbus_detect::HardwareVbusDetect};
 use embassy_nrf::{Peri, peripherals};
+use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 #[cfg(not(feature = "prospector-display"))]
 use embassy_sync::signal::Signal;
@@ -35,10 +37,12 @@ use embassy_usb::class::hid::{
 };
 #[cfg(feature = "prospector-display")]
 use embassy_usb::{Builder, Config};
+use kb_client_session::Model;
 #[cfg(not(feature = "prospector-display"))]
 use kb_core::Debouncer;
 #[cfg(feature = "prospector-display")]
 use kb_core::hid::KEYBOARD_REPORT_DESCRIPTOR as REPORT_DESCRIPTOR;
+use kb_core::matrix_link::{DISPLAY_PACKET_LEN, DisplayFeedback};
 use kb_core::split::{Layout, PACKET_LEN, Snapshot};
 use kb_core::split::{Receiver, Session, Update};
 use nrf_sdc::{self as sdc, mpsl};
@@ -51,6 +55,43 @@ const SERVICE_UUID: Uuid = Uuid::new_long(SERVICE_BYTES);
 const SNAPSHOT_UUID: Uuid = Uuid::new_long([
     0x44, 0x02, 0x12, 0x11, 0x4b, 0x57, 0xa7, 0x98, 0x6c, 0xaa, 0x03, 0xaf, 0x11, 0x00, 0x17, 0x7a,
 ]);
+const DISPLAY_UUID: Uuid = Uuid::new_long([
+    0x45, 0x02, 0x12, 0x11, 0x4b, 0x57, 0xa7, 0x98, 0x6c, 0xaa, 0x03, 0xaf, 0x11, 0x00, 0x17, 0x7a,
+]);
+
+type View = BlockingMutex<CriticalSectionRawMutex, Cell<Option<Model>>>;
+static HOST_VIEW: View = BlockingMutex::new(Cell::new(None));
+
+pub(crate) fn publish_model(model: Model) {
+    HOST_VIEW.lock(|v| v.set(Some(model)));
+}
+
+#[cfg(not(feature = "prospector-display"))]
+static REMOTE_VIEW: View = BlockingMutex::new(Cell::new(None));
+
+#[cfg(not(feature = "prospector-display"))]
+pub(crate) fn remote_model() -> Option<Model> {
+    REMOTE_VIEW.lock(Cell::get)
+}
+
+#[cfg(not(feature = "prospector-display"))]
+pub(crate) fn satellite_connected() -> bool {
+    SATELLITE_LINK.load(Ordering::Relaxed)
+}
+
+#[cfg(not(feature = "prospector-display"))]
+fn decode_model(bytes: &[u8]) -> Option<Model> {
+    use core::fmt::Write;
+    let packet = DisplayFeedback::decode(bytes).ok()?;
+    let mut detail = kb_client_session::labels::Label::new();
+    detail
+        .write_str(core::str::from_utf8(packet.detail.as_slice()).ok()?)
+        .ok()?;
+    Some(Model {
+        bytes: packet.model,
+        detail,
+    })
+}
 
 #[cfg(not(feature = "prospector-display"))]
 static KEYS: AtomicU8 = AtomicU8::new(0);
@@ -137,6 +178,8 @@ struct SatelliteServer {
 struct KeyService {
     #[characteristic(uuid = SNAPSHOT_UUID, read, notify, permissions(encrypted))]
     snapshot: [u8; PACKET_LEN],
+    #[characteristic(uuid = DISPLAY_UUID, value = [0u8; DISPLAY_PACKET_LEN], write, permissions(encrypted))]
+    display: [u8; DISPLAY_PACKET_LEN],
 }
 
 #[cfg(not(feature = "prospector-display"))]
@@ -256,22 +299,7 @@ pub async fn satellite(spawner: Spawner) {
         crate::settings::run_saves(&bonds),
     );
     let local = crate::application::run(layout, || KEYS.load(Ordering::Relaxed), peer_state);
-    let display = crate::oled::run(p.TWISPI0, p.P0_17, p.P0_20, || {
-        use kb_core::paintbrush::Mode;
-        let profile = crate::application::profile();
-        crate::oled::Status {
-            mode: match profile.mode {
-                Mode::Solo => "SOLO",
-                Mode::Duo => "DUO",
-                Mode::Trio => "TRIO",
-            },
-            target: profile.route(layout),
-            connected: SATELLITE_LINK.load(Ordering::Relaxed)
-                || crate::paintbrush_host::route::connection().ready(),
-            keys: KEYS.load(Ordering::Relaxed),
-            control_screen: crate::application::control_screen(),
-        }
-    });
+    let display = crate::oled::run(p.TWISPI0, p.P0_17, p.P0_20);
     let _ = join3(
         runner.run_with_handler(&Discovery),
         join3(networking, controls, local),
@@ -391,6 +419,28 @@ async fn serve(
                             crate::ble_bonds::PAINTBRUSH_LINK_SCHEMA,
                         );
                     }
+                    GattConnectionEvent::Gatt {
+                        event: GattEvent::Write(write),
+                    } if write.handle() == server.keys.display.handle
+                        && connection
+                            .raw()
+                            .security_level()
+                            .is_ok_and(|level| level.encrypted()) =>
+                    {
+                        let model = write.with_data(|offset, bytes| {
+                            if offset == 0 {
+                                decode_model(bytes)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(model) = model {
+                            REMOTE_VIEW.lock(|v| v.set(Some(model)));
+                        }
+                        if let Ok(reply) = write.accept_unprocessed() {
+                            reply.send().await;
+                        }
+                    }
                     GattConnectionEvent::Gatt { event } => {
                         let changed = matches!(&event, GattEvent::Write(_));
                         if let Ok(reply) = event.accept() {
@@ -413,6 +463,7 @@ async fn serve(
             }
         };
         let _ = select(events, notify).await;
+        REMOTE_VIEW.lock(|v| v.set(None));
         SATELLITE_LINK.store(false, Ordering::Relaxed);
     }
 }
@@ -422,12 +473,21 @@ static SATELLITE_LINK: core::sync::atomic::AtomicBool = core::sync::atomic::Atom
 #[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
 static PEER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 #[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+static PEER_BATTERY: AtomicU8 = AtomicU8::new(255);
+#[cfg(not(feature = "prospector-display"))]
+pub(crate) fn peer_battery() -> u8 {
+    PEER_BATTERY.load(Ordering::Relaxed)
+}
+#[cfg(not(feature = "prospector-display"))]
 fn peer_state() -> (u16, bool, u32) {
     let state = PEER.load(Ordering::Relaxed);
     ((state & 511) as u16, state & 512 != 0, state >> 10)
 }
 #[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
 fn set_peer(keys: u16, connected: bool) {
+    if !connected {
+        PEER_BATTERY.store(255, Ordering::Relaxed);
+    }
     let (_, old, generation) = peer_state();
     PEER.store(
         ((generation + u32::from(old != connected)) << 10)
@@ -472,6 +532,7 @@ async fn satellite_links(
                                 if update.cancel_chord {
                                     set_peer(0, false);
                                 }
+                                PEER_BATTERY.store(receiver.battery(1), Ordering::Relaxed);
                                 set_peer(update.keys, receiver.is_connected(1));
                             }
                         };
@@ -497,6 +558,7 @@ async fn satellite_links(
         };
         let _ = select(link, changed).await;
         EVENTS.clear();
+        REMOTE_VIEW.lock(|v| v.set(None));
         SATELLITE_LINK.store(false, Ordering::Relaxed);
         set_peer(0, false);
     }
@@ -697,6 +759,47 @@ async fn receive_snapshots(
         else {
             return;
         };
+        let displays = async {
+            let characteristic = with_timeout(
+                Duration::from_secs(3),
+                client.characteristic_by_uuid::<[u8; DISPLAY_PACKET_LEN]>(service, &DISPLAY_UUID),
+            )
+            .await;
+            if let Ok(Ok(display)) = characteristic {
+                let mut previous = None;
+                let mut sequence = 0u16;
+                loop {
+                    let model = HOST_VIEW.lock(Cell::get);
+                    if let Some(model) = model.filter(|value| Some(*value) != previous) {
+                        let packet = DisplayFeedback {
+                            sequence,
+                            model: model.bytes,
+                            detail: kb_core::pipeline::Bounded::from_slice(
+                                model.detail.as_str().as_bytes(),
+                                0,
+                            )
+                            .unwrap(),
+                        }
+                        .encode();
+                        if matches!(
+                            with_timeout(
+                                Duration::from_secs(1),
+                                client.write_characteristic(&display, packet.as_slice())
+                            )
+                            .await,
+                            Ok(Ok(()))
+                        ) {
+                            previous = Some(model);
+                            sequence = sequence.wrapping_add(1);
+                        } else {
+                            Timer::after_millis(250).await;
+                        }
+                    }
+                    Timer::after_millis(30).await;
+                }
+            }
+            core::future::pending::<()>().await;
+        };
         let notifications = async {
             let mut first = true;
             loop {
@@ -737,7 +840,7 @@ async fn receive_snapshots(
                 }
             }
         };
-        let _ = select(events, notifications).await;
+        let _ = select(select(events, notifications), displays).await;
     };
     let _ = select(client.task(), receive).await;
 }

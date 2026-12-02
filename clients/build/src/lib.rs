@@ -44,7 +44,7 @@ pub struct Artifacts {
 }
 
 pub fn compile(source: &Path, output_dir: &Path, contract: Contract) -> Result<Artifacts, String> {
-    compile_component(source, output_dir, contract, false, false)
+    compile_component(source, output_dir, contract, false, None)
 }
 
 pub fn compile_firmware(
@@ -52,7 +52,25 @@ pub fn compile_firmware(
     output_dir: &Path,
     contract: Contract,
 ) -> Result<Artifacts, String> {
-    let artifacts = compile_component(source, output_dir, contract, false, true)?;
+    compile_with_display(source, output_dir, contract, "display/standard.wlt")
+}
+
+pub fn compile_paintbrush_half(source: &Path, output_dir: &Path) -> Result<Artifacts, String> {
+    compile_with_display(
+        source,
+        output_dir,
+        Contract::Braille,
+        "display/portrait.wlt",
+    )
+}
+
+fn compile_with_display(
+    source: &Path,
+    output_dir: &Path,
+    contract: Contract,
+    display: &str,
+) -> Result<Artifacts, String> {
+    let artifacts = compile_component(source, output_dir, contract, false, Some(display))?;
     optimize(artifacts, contract, true)
 }
 
@@ -108,7 +126,7 @@ fn compile_component(
     output_dir: &Path,
     contract: Contract,
     imports: bool,
-    display: bool,
+    display: Option<&str>,
 ) -> Result<Artifacts, String> {
     let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
     let source_dir = staging.path().join("src");
@@ -117,7 +135,7 @@ fn compile_component(
     std::fs::create_dir_all(&wit_dir).map_err(|e| e.to_string())?;
     let mut program =
         std::fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
-    if display {
+    if let Some(renderer) = display {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../components");
         let mut append = |file: &str| -> Result<(), String> {
             let text =
@@ -131,6 +149,7 @@ fn compile_component(
             append("braille/braille.wlt")?;
         }
         append("display/display.wlt")?;
+        append(renderer)?;
     }
     std::fs::write(source_dir.join("module.wlt"), program).map_err(|e| e.to_string())?;
     std::fs::write(
@@ -163,7 +182,7 @@ fn compile_component(
         return Err("Wavelet must produce exactly one component".into());
     }
     let component = std::fs::read(&paths[0]).map_err(|e| e.to_string())?;
-    let core = prepare_component(&component, contract, imports, display)?;
+    let core = prepare_component(&component, contract, imports, display.is_some())?;
     std::fs::create_dir_all(output_dir).map_err(|e| e.to_string())?;
     let artifacts = Artifacts {
         component_path: output_dir.join(format!("{}.component.wasm", contract.name())),
@@ -450,7 +469,7 @@ pub fn compile_chain(
         .zip([("middleware", true), ("downstream", false)])
     {
         let mut artifacts =
-            compile_component(source, &output_dir.join(role), contract, imports, false)?;
+            compile_component(source, &output_dir.join(role), contract, imports, None)?;
         let renamed = output_dir.join(format!("{role}-{}.component.wasm", contract.name()));
         std::fs::rename(&artifacts.component_path, &renamed).map_err(|e| e.to_string())?;
         artifacts.component_path = renamed;
