@@ -2,6 +2,7 @@ use std::{env, fs, path::PathBuf};
 
 #[path = "../../clients/build/embedded/mod.rs"]
 mod embedded;
+mod flash_layout;
 
 fn main() {
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("arm") {
@@ -11,16 +12,14 @@ fn main() {
     let origin = u32::from_str_radix(origin.trim_start_matches("0x"), 16)
         .expect("KB_FLASH_ORIGIN must be a hexadecimal address");
     assert!(matches!(origin, 0x1000 | 0x26000 | 0x27000));
-    let end = 0xe9000;
+    let paintbrush_half = env::var_os("CARGO_FEATURE_PAINTBRUSH_LEFT").is_some()
+        || env::var_os("CARGO_FEATURE_PAINTBRUSH_RIGHT").is_some();
+    let end = flash_layout::application_end(origin, paintbrush_half);
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let keyboard = env::var_os("CARGO_FEATURE_TOUCAN_DONGLE").is_some()
         || env::var_os("CARGO_FEATURE_TOUCAN_DISPLAY").is_some();
-    if keyboard
-        || ["PROSPECTOR_DISPLAY", "PAINTBRUSH_LEFT", "PAINTBRUSH_RIGHT"]
-            .iter()
-            .any(|feature| env::var_os(format!("CARGO_FEATURE_{feature}")).is_some())
-    {
+    if keyboard || paintbrush_half || env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
         let (key, file) = if keyboard {
             ("KB_KEYBOARD_WASM", "toucan-keymap/keyboard.core.wasm")
         } else if env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
@@ -52,4 +51,5 @@ fn main() {
     println!("cargo:rustc-link-arg=-Tlink.x");
     println!("cargo:rerun-if-env-changed=KB_FLASH_ORIGIN");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=flash_layout.rs");
 }

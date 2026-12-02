@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+#[path = "../../firmware/nrf52840/flash_layout.rs"]
+mod flash_layout;
+pub use flash_layout::{FLASH_END, STOCK_APPLICATION_START, application_end};
 pub mod targets;
 
 pub const NRF52840_FAMILY: u32 = 0xada5_2840;
-pub const FLASH_END: u32 = 0x000e_9000;
-pub const STOCK_APPLICATION_START: u32 = 0x0002_6000;
 pub const S140_V7_APPLICATION_START: u32 = 0x0002_7000;
 pub const NOSD_APPLICATION_START: u32 = 0x0000_1000;
 const BLOCK_SIZE: usize = 512;
@@ -126,6 +127,18 @@ pub struct FirmwareImage {
 
 impl FirmwareImage {
     pub fn from_elf(bytes: &[u8], application_start: u32) -> Result<Self> {
+        Self::from_elf_with_limit(
+            bytes,
+            application_start,
+            application_end(application_start, true),
+        )
+    }
+
+    pub fn from_elf_with_limit(
+        bytes: &[u8],
+        application_start: u32,
+        flash_end: u32,
+    ) -> Result<Self> {
         if !matches!(
             application_start,
             STOCK_APPLICATION_START | S140_V7_APPLICATION_START | NOSD_APPLICATION_START
@@ -169,9 +182,9 @@ impl FirmwareImage {
             let segment_end = address
                 .checked_add(file_size)
                 .ok_or_else(|| ImageError("ELF address overflow".into()))?;
-            if address < application_start || segment_end > FLASH_END {
+            if address < application_start || segment_end > flash_end.min(FLASH_END) {
                 return reject(format!(
-                    "load segment {address:#010x}..{segment_end:#010x} lies outside application flash"
+                    "load segment {address:#010x}..{segment_end:#010x} lies outside application flash {application_start:#x}..{flash_end:#x}"
                 ));
             }
             if file_size > u32_at(header, 20)? {
@@ -213,13 +226,20 @@ impl FirmwareImage {
     }
 
     pub fn uf2(&self) -> Result<Vec<u8>> {
+        self.uf2_with_limit(application_end(self.base_address, true))
+    }
+
+    pub fn uf2_with_limit(&self, flash_end: u32) -> Result<Vec<u8>> {
         if self.base_address % PAYLOAD_SIZE as u32 != 0 || self.data.is_empty() {
             return reject("UF2 requires a nonempty, 256-byte aligned image");
         }
         let count = self.data.len().div_ceil(PAYLOAD_SIZE);
         let end = u64::from(self.base_address) + (count * PAYLOAD_SIZE) as u64;
-        if self.base_address < NOSD_APPLICATION_START || end > u64::from(FLASH_END) {
-            return reject("UF2 image would overwrite reserved flash");
+        if self.base_address < NOSD_APPLICATION_START || end > u64::from(flash_end.min(FLASH_END)) {
+            return reject(format!(
+                "UF2 image at {:#x} ends at {end:#x} and must fit below {flash_end:#x}",
+                self.base_address
+            ));
         }
         let mut output = vec![0; count * BLOCK_SIZE];
         for (index, payload) in self.data.chunks(PAYLOAD_SIZE).enumerate() {
@@ -242,4 +262,23 @@ impl FirmwareImage {
         }
         Ok(output)
     }
+}
+
+pub fn verify_uf2_addresses(bytes: &[u8], origin: u32, end: u32) -> Result<()> {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(BLOCK_SIZE) {
+        return reject("invalid UF2 block count");
+    }
+    for (index, block) in bytes.chunks_exact(BLOCK_SIZE).enumerate() {
+        let address = u32_at(block, 12)?;
+        let size = u32_at(block, 16)?;
+        if u64::from(address) != u64::from(origin) + (index * PAYLOAD_SIZE) as u64
+            || size != PAYLOAD_SIZE as u32
+            || u64::from(address) + u64::from(size) > u64::from(end)
+        {
+            return reject(format!(
+                "invalid UF2 block {index} at {address:#x} for application range {origin:#x}..{end:#x}"
+            ));
+        }
+    }
+    Ok(())
 }

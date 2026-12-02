@@ -11,6 +11,10 @@ pub struct Target {
 }
 
 impl Target {
+    pub fn flash_end(self, origin: u32) -> u32 {
+        crate::application_end(origin, self.binary == "paintbrush-half")
+    }
+
     pub fn source(self) -> &'static str {
         match self.contract {
             Contract::Braille => "clients/components/braille/braille.wlt",

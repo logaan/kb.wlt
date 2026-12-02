@@ -2,7 +2,7 @@
 
 - [build](build) regenerates Wasm and builds the six flashable UF2s and checksums in `dist/release/`, or just regenerates Wasm with `--wasm-only`.
 - [test](test) runs workspace tests, cross-checks, and release-script tests, or runs the QEMU probes with `--embedded`.
-- [flash](flash) flashes a UF2 to a mounted bootloader volume using supplied paths or fuzzy-searchable tables. Install `fzf` for interactive selection (on macOS, `brew install fzf`). Type a keyboard, board, or filename to filter, use the arrow keys to select, then press Enter. Esc cancels. A sole bootloader volume is highlighted and still requires Enter to confirm. With several connected, filter by model or volume. Passing both paths skips the picker.
+- [flash](flash) flashes a UF2 to a mounted bootloader volume using supplied paths or fuzzy-searchable tables. Install `fzf` for interactive selection (on macOS, `brew install fzf`). Type a keyboard, board, or filename to filter, use the arrow keys to select, then press Enter. Esc cancels. A sole bootloader volume is highlighted and still requires Enter to confirm. With several connected, filter by model or volume. Passing both paths skips the picker. On an S140 v6 nice!nano v2 the script uses Python 3 to check the UF2 against the board’s reported flash range before writing. On macOS it also checks for the returning Paintbrush USB keyboard when it can identify the bootloader port.
 - [release](release) dispatches the GitHub Release workflow on `master` with `patch`, `minor`, `major`, or `set VERSION`.
 - [clean](clean) removes local build outputs and stale artifacts.
 

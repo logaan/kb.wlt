@@ -151,7 +151,5 @@ Export {iface: "kb:firmware/display@0.1.0"
         params: {width: u16 height: u16 model: list(u8) detail: string}
         result: tuple(list(command) list(string))}
 Def render Fn {width: u16 height: u16 model: list(u8) detail: string}
-  If eq(width 32)
-    Match oled-render(display-get(model 0 0) model to-s64(display-get-wide(model 1)) detail) [
-      ({commands: commands labels: labels} tuple2(commands labels))]
-    display-main(width height model detail)
+  Match oled-render(display-get(model 0 0) model to-s64(display-get-wide(model 1)) detail) [
+    ({commands: commands labels: labels} tuple2(commands labels))]

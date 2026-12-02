@@ -15,18 +15,14 @@ xtask="$repo_dir/target/debug/xtask"
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 "$xtask" targets > "$staging/targets"
-while IFS='|' read -r artifact_name binary features origin converter_option; do
+while IFS='|' read -r artifact_name binary features origin _; do
   (
     cd "$repo_dir/firmware/nrf52840"
     KB_FLASH_ORIGIN="$origin" CARGO_TARGET_DIR="$firmware_target_dir" cargo build --locked --release --no-default-features --features "$features" --bin "$binary"
   )
-  set --
-  if [[ -n "$converter_option" ]]; then
-    set -- "$converter_option"
-  fi
   "$xtask" uf2 \
     "$firmware_target_dir/thumbv7em-none-eabihf/release/$binary" \
-    "$staging/$artifact_name.uf2" "$@"
+    "$staging/$artifact_name.uf2" --target "$artifact_name"
 done < "$staging/targets"
 "$xtask" verify-release "$staging"
 python3 - "$staging" <<'PYHASH'

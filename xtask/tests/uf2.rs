@@ -131,3 +131,36 @@ fn skips_linker_generated_read_only_elf_header_segment() {
     put32(&mut bytes, 132, 257);
     assert!(FirmwareImage::from_elf(&bytes, BASE).is_err());
 }
+
+#[test]
+fn stock_paintbrush_images_must_fit_through_the_last_uf2_block() {
+    let stock_end = 0xad000;
+    for target in xtask::targets::TARGETS {
+        let half = matches!(target.name, "paintbrush-left" | "paintbrush-right");
+        assert_eq!(
+            target.flash_end(BASE),
+            if half { stock_end } else { xtask::FLASH_END }
+        );
+        assert_eq!(
+            target.flash_end(xtask::S140_V7_APPLICATION_START),
+            xtask::FLASH_END
+        );
+        assert_eq!(
+            target.flash_end(xtask::NOSD_APPLICATION_START),
+            xtask::FLASH_END
+        );
+    }
+    let mut bytes = elf();
+    put32(&mut bytes, 84 + 12, stock_end - 0x80);
+    let mut image = FirmwareImage::from_elf(&bytes, BASE).unwrap();
+    put32(&mut bytes, 84 + 12, stock_end - 0x7f);
+    assert!(FirmwareImage::from_elf(&bytes, BASE).is_err());
+    assert!(FirmwareImage::from_elf_with_limit(&bytes, BASE, xtask::FLASH_END).is_ok());
+    let exact = image.uf2_with_limit(stock_end).unwrap();
+    xtask::verify_uf2_addresses(&exact, BASE, stock_end).unwrap();
+    image.data.push(0);
+    assert!(image.uf2().is_err());
+    assert!(image.uf2_with_limit(stock_end).is_err());
+    let oversized = image.uf2_with_limit(xtask::FLASH_END).unwrap();
+    assert!(xtask::verify_uf2_addresses(&oversized, BASE, stock_end).is_err());
+}

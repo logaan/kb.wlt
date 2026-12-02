@@ -26,9 +26,21 @@ fn main() {
 fn run() -> Result {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
-        [command, elf, output] if command == "uf2" => convert(elf, output, STOCK_APPLICATION_START),
-        [command, elf, output, option] if command == "uf2" && option == "--nosd" => convert(elf, output, NOSD_APPLICATION_START),
-        [command, elf, output, option] if command == "uf2" && option == "--s140v7" => convert(elf, output, S140_V7_APPLICATION_START),
+        [command, elf, output, options @ ..] if command == "uf2" => {
+            let (target, options) = match options {
+                [flag, board, rest @ ..] if flag == "--target" => {
+                    (Some(targets::find(board).ok_or_else(|| format!("unknown firmware target: {board}"))?), rest)
+                }
+                options => (None, options),
+            };
+            let base = match options {
+                [] => target.map_or(STOCK_APPLICATION_START, |target| target.flash_origin),
+                [option] => application_start(option)?,
+                _ => return Err("expected at most one flash origin".into()),
+            };
+            let end = target.map_or(xtask::application_end(base, true), |target| target.flash_end(base));
+            convert(elf, output, base, end)
+        }
         [command, board, images, output] if command == "install-kit" => install_kit::generate(board, Path::new(images), Path::new(output)),
         [command, name, options @ ..] if command == "build" => build(name, options),
         [command] if command == "check" => check(),
@@ -37,7 +49,12 @@ fn run() -> Result {
                 .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
                 .collect::<std::io::Result<Vec<_>>>()?;
             targets::verify_release_names(&names)?;
-            println!("Release contains exactly the six supported UF2 images");
+            for target in targets::TARGETS {
+                let image = Path::new(directory).join(format!("{}.uf2", target.name));
+                xtask::verify_uf2_addresses(&fs::read(&image)?, target.flash_origin, target.flash_end(target.flash_origin))
+                    .map_err(|error| format!("{}: {error}", image.display()))?;
+            }
+            println!("Release contains exactly the six supported UF2 images within their application flash ranges");
             Ok(())
         }
         [command] if command == "targets" => {
@@ -62,7 +79,7 @@ fn run() -> Result {
             println!("Component execution probe passed");
             Ok(())
         }
-        _ => Err("usage: cargo xtask targets\n       cargo xtask build TARGET [--source file.wlt] [--nosd|--s140v7|--s140v6]\n       cargo xtask uf2 firmware.elf output.uf2 [--nosd|--s140v7]\n       cargo xtask probe <braille|keyboard> [--display] entry.core.wasm [leaf.core.wasm]\n       cargo xtask verify-release DIRECTORY\n       cargo xtask check".into()),
+        _ => Err("usage: cargo xtask targets\n       cargo xtask build TARGET [--source file.wlt] [--nosd|--s140v7|--s140v6]\n       cargo xtask uf2 firmware.elf output.uf2 [--target TARGET] [--nosd|--s140v7|--s140v6]\n       cargo xtask probe <braille|keyboard> [--display] entry.core.wasm [leaf.core.wasm]\n       cargo xtask verify-release DIRECTORY\n       cargo xtask check".into()),
     }
 }
 
@@ -106,6 +123,15 @@ fn check() -> Result {
     ]))
 }
 
+fn application_start(option: &str) -> Result<u32> {
+    match option {
+        "--nosd" => Ok(NOSD_APPLICATION_START),
+        "--s140v7" => Ok(S140_V7_APPLICATION_START),
+        "--s140v6" => Ok(STOCK_APPLICATION_START),
+        _ => Err(format!("unsupported flash origin: {option}").into()),
+    }
+}
+
 fn build(name: &str, options: &[String]) -> Result {
     let target = targets::find(name)
         .ok_or_else(|| format!("unknown firmware target: {name}; run cargo xtask targets"))?;
@@ -116,10 +142,7 @@ fn build(name: &str, options: &[String]) -> Result {
     while let Some(option) = options.next() {
         match option.as_str() {
             "--source" => source = PathBuf::from(options.next().ok_or("--source requires a path")?),
-            "--nosd" => base = NOSD_APPLICATION_START,
-            "--s140v7" => base = S140_V7_APPLICATION_START,
-            "--s140v6" => base = STOCK_APPLICATION_START,
-            _ => return Err(format!("unsupported option for {name}: {option}").into()),
+            _ => base = application_start(option)?,
         }
     }
     let suffix = if base == NOSD_APPLICATION_START {
@@ -184,12 +207,17 @@ fn build(name: &str, options: &[String]) -> Result {
         artifacts.component_path,
         dist.join(format!("{artifact_name}.component.wasm")),
     )?;
-    convert(&elf, dist.join(format!("{artifact_name}.uf2")), base)
+    convert(
+        &elf,
+        dist.join(format!("{artifact_name}.uf2")),
+        base,
+        target.flash_end(base),
+    )
 }
 
-fn convert(elf: impl AsRef<Path>, output: impl AsRef<Path>, base: u32) -> Result {
+fn convert(elf: impl AsRef<Path>, output: impl AsRef<Path>, base: u32, end: u32) -> Result {
     let bytes = fs::read(elf)?;
-    let firmware = FirmwareImage::from_elf(&bytes, base)?;
+    let firmware = FirmwareImage::from_elf_with_limit(&bytes, base, end)?;
     let reserve = xtask::ram_reserve(&bytes)?;
     if reserve < 16 * 1024 {
         return Err(format!("firmware leaves {reserve} bytes of RAM for the native stack; at least 16384 are required").into());
@@ -201,7 +229,7 @@ fn convert(elf: impl AsRef<Path>, output: impl AsRef<Path>, base: u32) -> Result
     {
         fs::create_dir_all(parent)?;
     }
-    fs::write(output, firmware.uf2()?)?;
+    fs::write(output, firmware.uf2_with_limit(end)?)?;
     println!(
         "{}: {} flash bytes at {base:#x}; {reserve} bytes native RAM reserve",
         output.display(),

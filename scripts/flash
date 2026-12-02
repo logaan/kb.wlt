@@ -88,15 +88,83 @@ if ! grep -Eqi -- 'nrf52840|nice.?nano|xiao' "$volume/INFO_UF2.TXT"; then
   printf 'The selected UF2 volume does not identify an nRF52840 board.\n' >&2
   exit 1
 fi
-printf 'Board identified as nRF52840. Copying firmware; this may take a moment...\n'
-copied=true
-COPYFILE_DISABLE=1 cp -v -- "$image" "$volume/${image##*/}" || copied=false
+boot_port=
+application_pid=
+if grep -Eqi '^Board-ID:.*nicenano-v2' "$volume/INFO_UF2.TXT" &&
+   grep -Eqi '^SoftDevice: S140 version 6\.' "$volume/INFO_UF2.TXT"; then
+  python3 - "$image" "$volume/CURRENT.UF2" <<'CHECK'
+import struct
+import sys
+
+def block_header(block):
+    if len(block) != 512:
+        sys.exit("Incomplete UF2 block. Flash cancelled.")
+    magic, second, flags, address, size, index, count, family = struct.unpack_from("<8I", block)
+    if (magic, second, block[-4:]) != (0x0a324655, 0x9e5d5157, b"\x30\x6f\xb1\x0a") or size != 256:
+        sys.exit("Invalid UF2 block. Flash cancelled.")
+    if flags != 0x2000 or address % size:
+        sys.exit("Expected an aligned nRF52 application UF2. Flash cancelled.")
+    return address, size, index, count, family
+
+with open(sys.argv[2], "rb") as current:
+    current.seek(-512, 2)
+    address, size, index, count, board_family = block_header(current.read(512))
+    if index + 1 != count:
+        sys.exit("Cannot determine the nice!nano flash limit. Flash cancelled.")
+    limit = address + size
+
+with open(sys.argv[1], "rb") as image:
+    blocks = image.seek(0, 2) // 512
+    image.seek(0)
+    if not blocks:
+        sys.exit("Empty UF2 image. Flash cancelled.")
+    seen = set()
+    for block in iter(lambda: image.read(512), b""):
+        address, size, index, count, family = block_header(block)
+        if family not in (0xada52840, board_family):
+            sys.exit("UF2 family does not match this board. Flash cancelled.")
+        if count != blocks or index >= count or index in seen:
+            sys.exit("Invalid UF2 block numbering. Flash cancelled.")
+        seen.add(index)
+        if address < 0x26000 or address + size > limit:
+            sys.exit(f"UF2 block at {address:#x} is outside this nice!nano's "
+                     f"application region [0x26000, {limit:#x}). Flash cancelled.")
+CHECK
+  if [[ $(uname -s) == Darwin ]] && command -v hidutil >/dev/null 2>&1; then
+    case "${image##*/}" in
+      paintbrush-left.uf2) application_pid=0xcafb ;;
+      paintbrush-right.uf2) application_pid=0xcafc ;;
+    esac
+    boot_port=$(ioreg -p IOUSB -w0 | sed -n 's/.*+-o nice!nano[^@]*@\([[:xdigit:]]*\) .*/\1/p')
+  fi
+fi
+
+printf 'Board identified as nRF52840. Writing %s; this may take a moment...\n' "$image"
+written=true
+cat -- "$image" > "$volume/${image##*/}" || written=false
 for ((i=0; i<30; i++)); do
   if [[ ! -f "$volume/INFO_UF2.TXT" ]]; then
+    if [[ -n "$application_pid" && "$boot_port" =~ ^[[:xdigit:]]+$ ]]; then
+      location=$(printf '0x%x' "$((16#$boot_port))")
+      for ((j=0; j<10; j++)); do
+        if hidutil list | awk -v pid="$application_pid" -v port="$location" \
+          '$1 == "0xc0de" && $2 == pid && $3 == port && $4 == 1 && $5 == 6 { found=1 } END { exit !found }'; then
+          printf 'Confirmed: Paintbrush booted as a USB keyboard on the same port.\n'
+          exit 0
+        fi
+        sleep 1
+      done
+      printf 'Bootloader disconnected, but the expected Paintbrush USB keyboard did not appear. Flash not confirmed.\n' >&2
+      exit 1
+    fi
+    if [[ "$written" == false ]]; then
+      printf 'Bootloader disconnected during a write error. Check whether the application started. Flash not confirmed.\n' >&2
+      exit 1
+    fi
     printf 'Bootloader disconnected. Verify that the board starts in its normal role.\n'
     exit 0
   fi
   sleep 1
 done
-printf 'Bootloader still mounted (copy completed: %s). Flash not confirmed. Re-enter boot mode before retrying.\n' "$copied" >&2
+printf 'Bootloader still mounted (write completed: %s). Flash not confirmed. Re-enter boot mode before retrying.\n' "$written" >&2
 exit 1

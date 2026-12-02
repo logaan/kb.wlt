@@ -39,7 +39,7 @@ Enter each board's UF2 bootloader and flash one board at a time, substituting th
 ./scripts/flash dist/paintbrush-prospector.uf2 /Volumes/XIAO-SENSE
 ```
 
-Paintbrush defaults to nice!nano S140 v6 at `0x26000`; Prospector defaults to XIAO S140 v7 at `0x27000`. `--s140v6`, `--s140v7`, and `--nosd` select alternative origins and suffixed outputs for compatible bootloaders.
+The stock nice!nano v2 S140 v6 application window is `0x26000` through `0xACFFF`. Both Paintbrush halves link within this window. Paintbrush defaults to nice!nano S140 v6 at `0x26000`; Prospector defaults to XIAO S140 v7 at `0x27000`. `--s140v6`, `--s140v7`, and `--nosd` select alternative origins and suffixed outputs for compatible bootloaders.
 
 For subsequent Prospector updates, keep it connected by USB and open **Main Menu → Debug → UF2 Bootloader**. Select **Prospector** and choose **Enter UF2**. Double-tap reset to enter UF2 on the Paintbrush halves or directly on Prospector.
 

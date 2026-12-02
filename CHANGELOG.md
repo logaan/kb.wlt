@@ -38,6 +38,8 @@
 
 ### Fixed
 
+- Paintbrush half images fit the stock nice!nano v2 S140 v6 bootloader. Builds and releases enforce the size limit, and the flash helper checks the mounted board’s range before writing.
+
 - Braille chords forget keys released for 50 ms or more, so you can correct an extra key while holding the intended chord.
 - Toucan host changes release held keys and discard pending reports. Bluetooth input resumes with neutral reports after protocol or suspend changes.
 - The Toucan emulator cancels pending input during route switches and uses portrait Reference paging when the Prospector is offline.
