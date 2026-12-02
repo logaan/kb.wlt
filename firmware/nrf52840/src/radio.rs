@@ -31,8 +31,8 @@ pub(crate) type Bonds = Mutex<CriticalSectionRawMutex, BondStore<'static>>;
 
 #[cfg(any(
     feature = "toucan-display",
-    feature = "satellite-left",
-    feature = "satellite-right"
+    feature = "paintbrush-left",
+    feature = "paintbrush-right"
 ))]
 pub(crate) async fn accept_peripheral<'d>(
     stack: &'d Host<'_>,
@@ -63,8 +63,8 @@ async fn mpsl_task(mpsl: &'static mpsl::MultiprotocolServiceLayer<'static>) -> !
 }
 
 #[cfg(any(
-    feature = "satellite-left",
-    feature = "satellite-right",
+    feature = "paintbrush-left",
+    feature = "paintbrush-right",
     feature = "toucan-right"
 ))]
 pub(crate) fn device_id() -> u64 {

@@ -26,16 +26,16 @@ Board-specific code lives in `paintbrush/firmware/`. The active host runs the ca
 Run from the repository root:
 
 ```sh
-cargo xtask build paintbrush-left-satellite
-cargo xtask build paintbrush-right-satellite
+cargo xtask build paintbrush-left
+cargo xtask build paintbrush-right
 cargo xtask build paintbrush-prospector
 ```
 
 Enter each board's UF2 bootloader and flash one board at a time, substituting the actual mounted volume:
 
 ```sh
-./scripts/flash dist/paintbrush-left-satellite.uf2 /Volumes/NICENANO
-./scripts/flash dist/paintbrush-right-satellite.uf2 /Volumes/NICENANO
+./scripts/flash dist/paintbrush-left.uf2 /Volumes/NICENANO
+./scripts/flash dist/paintbrush-right.uf2 /Volumes/NICENANO
 ./scripts/flash dist/paintbrush-prospector.uf2 /Volumes/XIAO-SENSE
 ```
 

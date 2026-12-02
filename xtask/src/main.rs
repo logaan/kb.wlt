@@ -134,7 +134,7 @@ fn build(name: &str, options: &[String]) -> Result {
     let artifact_name = format!("{name}{suffix}");
     let component_dir = root.join("target/components").join(&artifact_name);
     let source = source.canonicalize()?;
-    let artifacts = if target.binary == "paintbrush-satellite" {
+    let artifacts = if target.binary == "paintbrush-half" {
         kb_component_build::compile_paintbrush_half(&source, &component_dir)?
     } else {
         compile_firmware(&source, &component_dir, target.contract)?

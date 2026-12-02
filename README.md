@@ -5,7 +5,7 @@ A keyboard firmware monorepo: Rust hosts run [Wavelet](https://github.com/logaan
 | Directory | Responsibility |
 | --- | --- |
 | [toucan/](toucan/) | Toucan firmware, matrix protocol, display layouts, and board tests |
-| [paintbrush/](paintbrush/) | Paintbrush satellites and their Prospector receiver |
+| [paintbrush/](paintbrush/) | Paintbrush halves and their Prospector receiver |
 | [host/](host/) | Rust Wasm component runtime, adapters, and resource checks |
 | [clients/](clients/) | All Wavelet clients, WIT contracts, component build tooling, and generated Wasm |
 | [shared/](shared/) | Keyboard primitives, display controllers, and persistent storage |

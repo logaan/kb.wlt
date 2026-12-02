@@ -12,8 +12,8 @@ default = []
 usb = []
 ble = ["dep:nrf-sdc", "dep:nrf-mpsl", "dep:trouble-host", "dep:static_cell", "dep:kb-bond-storage"]
 split = ["ble", "nrf-sdc/central", "trouble-host/central", "trouble-host/scan"]
-satellite-left = ["split", "usb", "kb-display/paintbrush-oled"]
-satellite-right = ["split", "usb", "kb-display/paintbrush-oled"]
+paintbrush-left = ["split", "usb", "kb-display/paintbrush-oled"]
+paintbrush-right = ["split", "usb", "kb-display/paintbrush-oled"]
 prospector-display = ["dep:kb-display", "kb-display/lvgl-tft", "embassy-nrf/gpiote"]
 toucan = ["split"]
 toucan-right = ["toucan"]
@@ -48,8 +48,8 @@ wasm-encoder = "0.251.0"
 wasmparser = "0.251.0"
 
 [[bin]]
-name = "paintbrush-satellite"
-path = "../../paintbrush/firmware/bin/paintbrush-satellite.rs"
+name = "paintbrush-half"
+path = "../../paintbrush/firmware/bin/paintbrush-half.rs"
 required-features = ["split"]
 
 [[bin]]
@@ -58,8 +58,8 @@ path = "../../paintbrush/firmware/bin/prospector-dongle.rs"
 required-features = ["split", "usb", "prospector-display"]
 
 [[bin]]
-name = "toucan-satellite"
-path = "../../toucan/firmware/bin/toucan-satellite.rs"
+name = "toucan-half"
+path = "../../toucan/firmware/bin/toucan-half.rs"
 required-features = ["toucan"]
 
 [[bin]]

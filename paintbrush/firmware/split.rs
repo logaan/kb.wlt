@@ -75,8 +75,8 @@ pub(crate) fn remote_model() -> Option<Model> {
 }
 
 #[cfg(not(feature = "prospector-display"))]
-pub(crate) fn satellite_connected() -> bool {
-    SATELLITE_LINK.load(Ordering::Relaxed)
+pub(crate) fn relay_connected() -> bool {
+    RELAY_LINK.load(Ordering::Relaxed)
 }
 
 #[cfg(not(feature = "prospector-display"))]
@@ -170,7 +170,7 @@ fn advertised_layout(mut data: &[u8]) -> Option<(Layout, u8)> {
 }
 
 #[gatt_server(connections_max = 1, attribute_table_size = 32)]
-struct SatelliteServer {
+struct HalfServer {
     keys: KeyService,
 }
 
@@ -235,8 +235,8 @@ async fn scan(inputs: [Input<'static>; 8], mut indicator: Output<'static>) {
     }
 }
 
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
-pub async fn satellite(spawner: Spawner) {
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
+pub async fn half(spawner: Spawner) {
     let mut config = crate::clock_config();
     config.time_interrupt_priority = Priority::P3;
     let p = embassy_nrf::init(config);
@@ -277,12 +277,12 @@ pub async fn satellite(spawner: Spawner) {
     }
     let bonds = Bonds::new(bonds);
     let mut runner = stack.runner();
-    let server = SatelliteServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
-        name: "kb.wlt satellite",
+    let server = HalfServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
+        name: "kb.wlt half",
         appearance: &appearance::human_interface_device::KEYBOARD,
     }))
     .unwrap();
-    let layout = if cfg!(feature = "satellite-left") {
+    let layout = if cfg!(feature = "paintbrush-left") {
         Layout::Left
     } else {
         Layout::Right
@@ -293,7 +293,7 @@ pub async fn satellite(spawner: Spawner) {
         5,
         1,
     );
-    let networking = satellite_links(&stack, &bonds, &server, layout, boot);
+    let networking = half_links(&stack, &bonds, &server, layout, boot);
     let controls = join(
         crate::settings::run_controls(&stack, &bonds),
         crate::settings::run_saves(&bonds),
@@ -312,11 +312,11 @@ pub async fn satellite(spawner: Spawner) {
     .await;
 }
 
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 async fn serve(
     stack: &Host<'_>,
     bonds: &Bonds,
-    server: &SatelliteServer<'_>,
+    server: &HalfServer<'_>,
     layout: Layout,
     boot: u32,
     route: u8,
@@ -370,7 +370,7 @@ async fn serve(
                     .unwrap_or(false)
                     && server.keys.snapshot.should_notify(&connection)
                 {
-                    SATELLITE_LINK.store(true, Ordering::Relaxed);
+                    RELAY_LINK.store(true, Ordering::Relaxed);
                     let snapshot = Snapshot {
                         node: device_id(),
                         boot,
@@ -464,15 +464,15 @@ async fn serve(
         };
         let _ = select(events, notify).await;
         REMOTE_VIEW.lock(|v| v.set(None));
-        SATELLITE_LINK.store(false, Ordering::Relaxed);
+        RELAY_LINK.store(false, Ordering::Relaxed);
     }
 }
 
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
-static SATELLITE_LINK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
+static RELAY_LINK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 static PEER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 static PEER_BATTERY: AtomicU8 = AtomicU8::new(255);
 #[cfg(not(feature = "prospector-display"))]
 pub(crate) fn peer_battery() -> u8 {
@@ -483,7 +483,7 @@ fn peer_state() -> (u16, bool, u32) {
     let state = PEER.load(Ordering::Relaxed);
     ((state & 511) as u16, state & 512 != 0, state >> 10)
 }
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 fn set_peer(keys: u16, connected: bool) {
     if !connected {
         PEER_BATTERY.store(255, Ordering::Relaxed);
@@ -497,21 +497,21 @@ fn set_peer(keys: u16, connected: bool) {
     );
 }
 
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
-async fn satellite_links(
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
+async fn half_links(
     stack: &Host<'_>,
     bonds: &Bonds,
-    server: &SatelliteServer<'_>,
+    server: &HalfServer<'_>,
     layout: Layout,
     boot: u32,
 ) {
     use kb_core::paintbrush::Mode;
     loop {
         let profile = crate::application::profile();
-        let satellite =
+        let relay =
             profile.mode == Mode::Trio || (profile.mode == Mode::Duo && layout == Layout::Right);
         let link = async {
-            if satellite {
+            if relay {
                 serve(
                     stack,
                     bonds,
@@ -559,7 +559,7 @@ async fn satellite_links(
         let _ = select(link, changed).await;
         EVENTS.clear();
         REMOTE_VIEW.lock(|v| v.set(None));
-        SATELLITE_LINK.store(false, Ordering::Relaxed);
+        RELAY_LINK.store(false, Ordering::Relaxed);
         set_peer(0, false);
     }
 }

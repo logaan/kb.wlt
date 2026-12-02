@@ -18,7 +18,7 @@ All Wavelet client sources, generated components, and their build tooling live h
 Install the current Wavelet CLI, Binaryen, and WABT 1.0.42. The build recognizes `WAVELET`, `WASM_OPT`, and `WASM2C` as executable overrides. Run commands from the repository root. [Wavelet CLI](https://github.com/logaan/wavelet)
 
 ```sh
-cargo xtask build toucan-left-satellite-display
+cargo xtask build toucan-left
 cargo xtask build paintbrush-prospector
 ```
 

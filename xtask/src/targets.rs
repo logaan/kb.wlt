@@ -21,15 +21,15 @@ impl Target {
 
 pub const TARGETS: &[Target] = &[
     Target {
-        name: "toucan-left-satellite-display",
-        binary: "toucan-satellite",
+        name: "toucan-left",
+        binary: "toucan-half",
         features: "toucan,toucan-display",
         contract: Contract::Keyboard,
         flash_origin: S140_V7_APPLICATION_START,
     },
     Target {
-        name: "toucan-right-satellite",
-        binary: "toucan-satellite",
+        name: "toucan-right",
+        binary: "toucan-half",
         features: "toucan,toucan-right",
         contract: Contract::Keyboard,
         flash_origin: S140_V7_APPLICATION_START,
@@ -42,16 +42,16 @@ pub const TARGETS: &[Target] = &[
         flash_origin: S140_V7_APPLICATION_START,
     },
     Target {
-        name: "paintbrush-left-satellite",
-        binary: "paintbrush-satellite",
-        features: "split,satellite-left",
+        name: "paintbrush-left",
+        binary: "paintbrush-half",
+        features: "split,paintbrush-left",
         contract: Contract::Braille,
         flash_origin: STOCK_APPLICATION_START,
     },
     Target {
-        name: "paintbrush-right-satellite",
-        binary: "paintbrush-satellite",
-        features: "split,satellite-right",
+        name: "paintbrush-right",
+        binary: "paintbrush-half",
+        features: "split,paintbrush-right",
         contract: Contract::Braille,
         flash_origin: STOCK_APPLICATION_START,
     },

@@ -20,7 +20,7 @@ const HID_SCHEMA: u32 = 0x5443_4849;
 const HID_SCHEMA: u32 = 0x5042_4849;
 const NAME: &str = if cfg!(feature = "toucan-display") {
     "kb.wlt Toucan"
-} else if cfg!(feature = "satellite-left") {
+} else if cfg!(feature = "paintbrush-left") {
     "Paintbrush Left"
 } else {
     "Paintbrush Right"

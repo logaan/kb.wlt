@@ -14,7 +14,7 @@ compile_error!("the Toucan receiver requires USB and the Prospector display");
         feature = "toucan-display"
     ))
 ))]
-compile_error!("the left Toucan satellite requires its MIP display");
+compile_error!("the left Toucan half requires its MIP display");
 
 #[cfg(all(feature = "prospector-display", not(feature = "usb")))]
 compile_error!("Prospector is a USB receiver");
@@ -24,16 +24,14 @@ compile_error!("Prospector is a USB receiver");
     not(feature = "toucan"),
     not(any(
         feature = "prospector-display",
-        feature = "satellite-left",
-        feature = "satellite-right"
+        feature = "paintbrush-left",
+        feature = "paintbrush-right"
     ))
 ))]
-compile_error!(
-    "Paintbrush requires a left satellite, right satellite, or Prospector receiver role"
-);
+compile_error!("Paintbrush requires a left half, right half, or Prospector receiver role");
 
-#[cfg(all(feature = "satellite-left", feature = "satellite-right"))]
-compile_error!("a Paintbrush satellite has exactly one side");
+#[cfg(all(feature = "paintbrush-left", feature = "paintbrush-right"))]
+compile_error!("a Paintbrush half has exactly one side");
 
 use embassy_nrf::config::{Config, HfclkSource, LfclkSource};
 pub fn clock_config() -> Config {
@@ -89,17 +87,17 @@ mod braille_receiver;
 #[cfg(any(
     feature = "prospector-display",
     feature = "toucan-display",
-    feature = "satellite-left",
-    feature = "satellite-right"
+    feature = "paintbrush-left",
+    feature = "paintbrush-right"
 ))]
 pub mod settings;
 
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 #[path = "../../../paintbrush/firmware/application.rs"]
 pub(crate) mod application;
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 #[path = "../../../paintbrush/firmware/oled.rs"]
 pub(crate) mod oled;
-#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 #[path = "../../../paintbrush/firmware/host.rs"]
 pub(crate) mod paintbrush_host;

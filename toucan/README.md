@@ -7,16 +7,16 @@ Firmware for the Toucan 1 with two XIAO nRF52840 controllers and the 144×168 MI
 Run from the repository root:
 
 ```sh
-cargo xtask build toucan-left-satellite-display
-cargo xtask build toucan-right-satellite
+cargo xtask build toucan-left
+cargo xtask build toucan-right
 cargo xtask build toucan-prospector
 ```
 
 Flash all three matching images for the initial upgrade. Enter each board's bootloader and substitute its mounted volume.
 
 ```sh
-./scripts/flash dist/toucan-left-satellite-display.uf2 /Volumes/XIAO-BOOT
-./scripts/flash dist/toucan-right-satellite.uf2 /Volumes/XIAO-BOOT
+./scripts/flash dist/toucan-left.uf2 /Volumes/XIAO-BOOT
+./scripts/flash dist/toucan-right.uf2 /Volumes/XIAO-BOOT
 ./scripts/flash dist/toucan-prospector.uf2 /Volumes/XIAO-SENSE
 ```
 
@@ -24,7 +24,7 @@ The stock XIAO S140 v7 bootloader loads at `0x27000`. The `--s140v6` and `--nosd
 
 For subsequent updates, connect the target boards to USB with data cables. In Braille mode open **Main Menu → Debug → UF2 Bootloader**, select the boards, and choose **Enter UF2**. The right half and Prospector are available while linked to the left. A [touch-wired Prospector](../firmware/README.md#prospector-display) can use its own menu to enter UF2 while disconnected from the keyboard. If some remote requests fail, boards that accepted the request enter UF2 and the left half stays running. Double-tap a board’s reset button to enter UF2 directly.
 
-A change confined to the conventional keymap runs on the left half. For a one-off build, run `cargo xtask build toucan-left-satellite-display --source path/to/keymap.wlt`. Build the left half and Prospector together after changing display behavior or shared contracts. Regenerate checked-in artifacts after editing Wavelet code. [Canonical Wavelet source](../clients/components/toucan-keymap/toucan-keymap.wlt)
+A change confined to the conventional keymap runs on the left half. For a one-off build, run `cargo xtask build toucan-left --source path/to/keymap.wlt`. Build the left half and Prospector together after changing display behavior or shared contracts. Regenerate checked-in artifacts after editing Wavelet code. [Canonical Wavelet source](../clients/components/toucan-keymap/toucan-keymap.wlt)
 
 ## Connect and type
 

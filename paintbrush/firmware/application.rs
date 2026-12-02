@@ -35,7 +35,7 @@ fn saved() -> (Profile, Settings) {
 pub(crate) fn initialize() {
     let (profile, _) = saved();
     PROFILE.lock(|cell| cell.set(profile));
-    let layout = if cfg!(feature = "satellite-left") {
+    let layout = if cfg!(feature = "paintbrush-left") {
         Layout::Left
     } else {
         Layout::Right
@@ -87,7 +87,7 @@ fn display_links(profile: Profile, layout: Layout, peer: bool) -> Links {
     let target = profile.route(layout);
     let relay = target == Target::Prospector;
     let connected = if relay {
-        crate::split::satellite_connected()
+        crate::split::relay_connected()
     } else {
         route::connection().ready()
     };

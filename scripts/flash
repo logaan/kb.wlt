@@ -6,20 +6,14 @@ if [[ $# -gt 2 ]]; then
 fi
 
 choose() {
-  local prompt=$1 choice
-  shift
-  PS3="$prompt (number, or q to quit): "
-  select choice in "$@"; do
-    if [[ "$REPLY" == q ]]; then
-      return 1
-    fi
-    if [[ -n "$choice" ]]; then
-      printf '%s\n' "$choice"
-      return 0
-    fi
-    printf 'Enter a listed number or q to quit.\n' >&2
-  done
-  return 1
+  local prompt=$1 header=$2 selected
+  if ! command -v fzf >/dev/null 2>&1; then
+    printf 'Interactive selection requires fzf. Install fzf or supply both the UF2 and mounted volume paths.\n' >&2
+    return 1
+  fi
+  selected=$(printf '%s\n' "${rows[@]}" | fzf --no-multi --layout=reverse --border \
+    --prompt="$prompt > " --header="$header" --delimiter=$'\t' --with-nth=2..) || return $?
+  printf '%s\n' "${selected%%$'\t'*}"
 }
 
 shopt -s nullglob
@@ -29,16 +23,33 @@ if [[ -z "$image" ]]; then
   script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
   dist="${script_dir%/*}/dist"
   images=()
-  for candidate in "$script_dir"/*.uf2 "$dist"/*.uf2 "$dist"/release/*.uf2; do
-    if [[ -f "$candidate" ]]; then
-      images+=("$candidate")
-    fi
+  rows=()
+  for candidate in "$dist"/release/*.uf2 "$script_dir"/*.uf2 "$dist"/*.uf2; do
+    [[ -f "$candidate" ]] || continue
+    file=${candidate##*/}
+    stem=${file%.uf2}
+    case "${candidate%/*}" in
+      "$dist/release") source=Release ;;
+      "$script_dir") source=Kit ;;
+      *) source=Local ;;
+    esac
+    case "$stem" in
+      paintbrush-*|toucan-*)
+        keyboard=${stem%%-*}
+        board=${stem#*-}
+        board=${board%%-*}
+        ;;
+      *) keyboard=-; board=- ;;
+    esac
+    rows+=("$(printf '%s\t%-9s  %-11s  %-11s  %s' "${#images[@]}" "$source" "$keyboard" "$board" "$file")")
+    images+=("$candidate")
   done
   if [[ ${#images[@]} -eq 0 ]]; then
     printf 'No firmware images found. Build the firmware or pass a UF2 path.\n' >&2
     exit 1
   fi
-  image=$(choose 'Select firmware' "${images[@]}")
+  index=$(choose 'Firmware' "$(printf '%-9s  %-11s  %-11s  %s' Source Keyboard Board Image)")
+  image=${images[index]}
 fi
 
 printf 'Checking UF2 image: %s\n' "$image"
@@ -49,8 +60,11 @@ fi
 
 if [[ -z "$volume" ]]; then
   volumes=()
+  rows=()
   for candidate in /Volumes/* /media/* /media/*/* /run/media/*/* /mnt/*; do
     if [[ -f "$candidate/INFO_UF2.TXT" ]]; then
+      model=$(sed -n 's/^Model: *//p' "$candidate/INFO_UF2.TXT" | tr -d '\r')
+      rows+=("$(printf '%s\t%-20s  %s' "${#volumes[@]}" "${model:--}" "$candidate")")
       volumes+=("$candidate")
     fi
   done
@@ -58,7 +72,13 @@ if [[ -z "$volume" ]]; then
     printf 'No mounted UF2 volumes found. Enter the board bootloader or pass a volume path.\n' >&2
     exit 1
   fi
-  volume=$(choose 'Select bootloader volume' "${volumes[@]}")
+  if [[ ${#volumes[@]} -eq 1 ]]; then
+    volume=${volumes[0]}
+    printf 'Selected bootloader: %s\n' "$volume"
+  else
+    index=$(choose 'Bootloader' "$(printf '%-20s  %s' Model Volume)")
+    volume=${volumes[index]}
+  fi
 fi
 
 printf 'Checking bootloader volume: %s\n' "$volume"

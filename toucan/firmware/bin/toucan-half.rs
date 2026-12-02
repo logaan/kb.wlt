@@ -6,5 +6,5 @@ use panic_halt as _;
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    kb_nrf52840::toucan::run(spawner, kb_nrf52840::toucan::Role::Satellite).await;
+    kb_nrf52840::toucan::run(spawner, kb_nrf52840::toucan::Role::Half).await;
 }

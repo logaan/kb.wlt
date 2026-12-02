@@ -76,9 +76,9 @@ pub(crate) async fn run_usb(peripheral: Peri<'static, peripherals::USBD>) {
     let driver = Driver::new(peripheral, Irqs, HardwareVbusDetect::new(Irqs));
     let mut config = Config::new(
         0xc0de,
-        if cfg!(feature = "satellite-left") {
+        if cfg!(feature = "paintbrush-left") {
             0xcafb
-        } else if cfg!(feature = "satellite-right") {
+        } else if cfg!(feature = "paintbrush-right") {
             0xcafc
         } else if cfg!(feature = "toucan-display") {
             0xcafd

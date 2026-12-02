@@ -62,15 +62,15 @@ static KEYS: AtomicU32 = AtomicU32::new(0);
 static KEY_CHANGED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    Satellite,
+    Half,
     Dongle,
 }
 
 #[cfg(feature = "toucan-right")]
-mod satellite_gatt {
+mod half_gatt {
     use super::*;
     #[gatt_server(connections_max = 1, attribute_table_size = 32)]
-    pub(super) struct SatelliteServer {
+    pub(super) struct HalfServer {
         pub(super) keys: KeyService,
     }
 
@@ -83,7 +83,7 @@ mod satellite_gatt {
     }
 }
 #[cfg(feature = "toucan-right")]
-use satellite_gatt::SatelliteServer;
+use half_gatt::HalfServer;
 
 #[cfg(not(feature = "toucan-dongle"))]
 struct Matrix {
@@ -337,7 +337,7 @@ pub async fn run(spawner: Spawner, role: Role) {
         ),
     );
     #[cfg(feature = "toucan-right")]
-    let application = join(satellite(&stack, &bonds, side, boot), scanner);
+    let application = join(half(&stack, &bonds, side, boot), scanner);
     #[cfg(feature = "toucan-dongle")]
     let application = {
         let _ = boot;
@@ -358,9 +358,9 @@ pub async fn run(spawner: Spawner, role: Role) {
 }
 
 #[cfg(feature = "toucan-right")]
-async fn satellite(stack: &Host<'_>, bonds: &Bonds, side: Side, boot: u32) {
+async fn half(stack: &Host<'_>, bonds: &Bonds, side: Side, boot: u32) {
     let mut peripheral = stack.peripheral();
-    let server = SatelliteServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
+    let server = HalfServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
         name: "kb.wlt Toucan half",
         appearance: &appearance::human_interface_device::KEYBOARD,
     }))
@@ -441,7 +441,7 @@ async fn satellite(stack: &Host<'_>, bonds: &Bonds, side: Side, boot: u32) {
 
 #[cfg(feature = "toucan-right")]
 async fn gatt_events(
-    server: &SatelliteServer<'_>,
+    server: &HalfServer<'_>,
     connection: &GattConnection<'_, '_, DefaultPacketPool>,
     bonds: &Bonds,
 ) {
@@ -500,7 +500,7 @@ async fn gatt_events(
 #[cfg(feature = "toucan-right")]
 async fn bootloader_ready(
     connection: &GattConnection<'_, '_, DefaultPacketPool>,
-    server: &SatelliteServer<'_>,
+    server: &HalfServer<'_>,
     bonds: &Bonds,
 ) -> bool {
     let raw = connection.raw();

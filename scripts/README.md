@@ -2,7 +2,7 @@
 
 - [build](build) regenerates Wasm and builds the six flashable UF2s and checksums in `dist/release/`, or just regenerates Wasm with `--wasm-only`.
 - [test](test) runs workspace tests, cross-checks, and release-script tests, or runs the QEMU probes with `--embedded`.
-- [flash](flash) flashes a UF2 to a mounted bootloader volume using supplied paths or interactive menus.
+- [flash](flash) flashes a UF2 to a mounted bootloader volume using supplied paths or fuzzy-searchable tables. Install `fzf` for interactive selection (on macOS, `brew install fzf`). Type a keyboard, board, or filename to filter, use the arrow keys to select, then press Enter. Esc cancels. A sole bootloader volume is selected automatically. With several connected, filter by model or volume. Passing both paths skips the picker.
 - [release](release) dispatches the GitHub Release workflow on `master` with `patch`, `minor`, `major`, or `set VERSION`.
 - [clean](clean) removes local build outputs and stale artifacts.
 

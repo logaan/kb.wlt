@@ -17,7 +17,7 @@ fn main() {
     let keyboard = env::var_os("CARGO_FEATURE_TOUCAN_DONGLE").is_some()
         || env::var_os("CARGO_FEATURE_TOUCAN_DISPLAY").is_some();
     if keyboard
-        || ["PROSPECTOR_DISPLAY", "SATELLITE_LEFT", "SATELLITE_RIGHT"]
+        || ["PROSPECTOR_DISPLAY", "PAINTBRUSH_LEFT", "PAINTBRUSH_RIGHT"]
             .iter()
             .any(|feature| env::var_os(format!("CARGO_FEATURE_{feature}")).is_some())
     {

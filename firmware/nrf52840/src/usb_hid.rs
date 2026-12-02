@@ -194,8 +194,8 @@ pub enum Output {
     Held([u8; 8]),
     #[cfg(any(
         feature = "toucan-display",
-        feature = "satellite-left",
-        feature = "satellite-right"
+        feature = "paintbrush-left",
+        feature = "paintbrush-right"
     ))]
     Release(u32),
 }
@@ -210,8 +210,8 @@ pub async fn send_strokes<'d, const N: usize>(
 
 #[cfg(any(
     feature = "toucan-display",
-    feature = "satellite-left",
-    feature = "satellite-right"
+    feature = "paintbrush-left",
+    feature = "paintbrush-right"
 ))]
 pub async fn send_strokes_with_release<'d, const N: usize>(
     writer: &mut HidWriter<'d, impl Driver<'d>, 8>,
@@ -271,8 +271,8 @@ async fn send_strokes_inner<'d, const N: usize>(
                 }
                 #[cfg(any(
                     feature = "toucan-display",
-                    feature = "satellite-left",
-                    feature = "satellite-right"
+                    feature = "paintbrush-left",
+                    feature = "paintbrush-right"
                 ))]
                 Either::First((generation, Output::Release(request))) if generation == token => {
                     if !write_report(writer, token, [0; 8]).await {

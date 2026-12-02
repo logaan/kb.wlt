@@ -1,11 +1,11 @@
 use xtask::targets::{TARGETS, find, verify_release_names};
 
 const EXPECTED: [&str; 6] = [
-    "toucan-left-satellite-display",
-    "toucan-right-satellite",
+    "toucan-left",
+    "toucan-right",
     "toucan-prospector",
-    "paintbrush-left-satellite",
-    "paintbrush-right-satellite",
+    "paintbrush-left",
+    "paintbrush-right",
     "paintbrush-prospector",
 ];
 
