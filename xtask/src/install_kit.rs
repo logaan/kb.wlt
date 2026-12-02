@@ -277,6 +277,12 @@ pub fn generate(board: &str, images: &Path, output: &Path) -> Result {
             "Connect Prospector to the computer over USB and power both halves.\n\
              The halves pair automatically with the Prospector.\n\
              The computer sees kb.wlt Split Receiver as its USB keyboard.\n\n\
+             CHOOSE A MODE OR HOST\n\
+             On each half hold the two middle bottom keys for one second and release.\n\
+             Top keys 1, 2 and 3 select Solo, Duo and Trio. In Duo, set both halves\n\
+             to Duo and choose the host on the left. In Solo, either half hosts.\n\
+             Top key 4 opens host selection. Top keys 1-4 select BT1-4, bottom key 1\n\
+             selects BT5, and bottom key 2 selects USB. Bottom key 4 cancels.\n\n\
              SUBSEQUENT UPDATES\n\
              With Prospector on USB, open Main Menu > Debug > UF2 Bootloader,\n\
              select Prospector, and choose Enter UF2. Use Reset on the Paintbrush halves.\n"

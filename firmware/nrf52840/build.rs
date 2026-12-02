@@ -16,7 +16,11 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let keyboard = env::var_os("CARGO_FEATURE_TOUCAN_DONGLE").is_some()
         || env::var_os("CARGO_FEATURE_TOUCAN_DISPLAY").is_some();
-    if keyboard || env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
+    if keyboard
+        || ["PROSPECTOR_DISPLAY", "SATELLITE_LEFT", "SATELLITE_RIGHT"]
+            .iter()
+            .any(|feature| env::var_os(format!("CARGO_FEATURE_{feature}")).is_some())
+    {
         let (key, file) = if keyboard {
             ("KB_KEYBOARD_WASM", "toucan-keymap/keyboard.core.wasm")
         } else {

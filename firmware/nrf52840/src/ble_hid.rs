@@ -14,8 +14,17 @@ use kb_core::{
 };
 use trouble_host::prelude::*;
 
+#[cfg(feature = "toucan-display")]
 const HID_SCHEMA: u32 = 0x5443_4849;
-const NAME: &str = "kb.wlt Toucan";
+#[cfg(not(feature = "toucan-display"))]
+const HID_SCHEMA: u32 = 0x5042_4849;
+const NAME: &str = if cfg!(feature = "toucan-display") {
+    "kb.wlt Toucan"
+} else if cfg!(feature = "satellite-left") {
+    "Paintbrush Left"
+} else {
+    "Paintbrush Right"
+};
 
 #[gatt_server(connections_max = 1, attribute_table_size = 48)]
 struct KeyboardServer {
@@ -90,7 +99,7 @@ fn schema(target: Target) -> u32 {
     HID_SCHEMA + u32::from(target as u8 - Target::Bluetooth1 as u8)
 }
 
-pub(super) fn is_hid_peer(store: &BondStore<'_>, identity: &Identity) -> bool {
+pub(crate) fn is_hid_peer(store: &BondStore<'_>, identity: &Identity) -> bool {
     (HID_SCHEMA..HID_SCHEMA + 5).any(|schema| store.client(identity, schema).is_some())
 }
 
@@ -102,7 +111,7 @@ impl Drop for Ready {
     }
 }
 
-pub(super) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
+pub(crate) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
     let schema = schema(target);
     let server = KeyboardServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
         name: NAME,
@@ -137,9 +146,11 @@ pub(super) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
                 let identity = connection.peer_identity();
                 let expected = {
                     let store = bonds.lock().await;
-                    if super::relay::is_peer(&store, &identity)
-                        || !store.allows_client_peer(schema, &identity, connection.is_bonded_peer())
-                    {
+                    #[cfg(feature = "toucan-display")]
+                    if super::relay::is_peer(&store, &identity) {
+                        return;
+                    }
+                    if !store.allows_client_peer(schema, &identity, connection.is_bonded_peer()) {
                         return;
                     }
                     store.client_peer(schema)

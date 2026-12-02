@@ -86,5 +86,20 @@ pub mod toucan;
 
 #[cfg(all(feature = "prospector-display", not(feature = "toucan")))]
 mod braille_receiver;
-#[cfg(any(feature = "prospector-display", feature = "toucan-display"))]
+#[cfg(any(
+    feature = "prospector-display",
+    feature = "toucan-display",
+    feature = "satellite-left",
+    feature = "satellite-right"
+))]
 pub mod settings;
+
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[path = "../../../paintbrush/firmware/application.rs"]
+pub(crate) mod application;
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[path = "../../../paintbrush/firmware/oled.rs"]
+pub(crate) mod oled;
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+#[path = "../../../paintbrush/firmware/host.rs"]
+pub(crate) mod paintbrush_host;

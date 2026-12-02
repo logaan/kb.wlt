@@ -192,7 +192,11 @@ async fn write_report<'d>(
 pub enum Output {
     Stroke(KeyStroke),
     Held([u8; 8]),
-    #[cfg(feature = "toucan-display")]
+    #[cfg(any(
+        feature = "toucan-display",
+        feature = "satellite-left",
+        feature = "satellite-right"
+    ))]
     Release(u32),
 }
 
@@ -204,7 +208,11 @@ pub async fn send_strokes<'d, const N: usize>(
     send_strokes_inner(writer, consumer, strokes, |_| {}).await;
 }
 
-#[cfg(feature = "toucan-display")]
+#[cfg(any(
+    feature = "toucan-display",
+    feature = "satellite-left",
+    feature = "satellite-right"
+))]
 pub async fn send_strokes_with_release<'d, const N: usize>(
     writer: &mut HidWriter<'d, impl Driver<'d>, 8>,
     consumer: &mut HidWriter<'d, impl Driver<'d>, 2>,
@@ -261,7 +269,11 @@ async fn send_strokes_inner<'d, const N: usize>(
                     keyboard = report;
                     continue;
                 }
-                #[cfg(feature = "toucan-display")]
+                #[cfg(any(
+                    feature = "toucan-display",
+                    feature = "satellite-left",
+                    feature = "satellite-right"
+                ))]
                 Either::First((generation, Output::Release(request))) if generation == token => {
                     if !write_report(writer, token, [0; 8]).await {
                         break;

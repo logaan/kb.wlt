@@ -1,11 +1,13 @@
-use super::*;
 use crate::radio::Irqs;
+use embassy_futures::join::join;
 use embassy_nrf::{
     Peri, peripherals,
     usb::{Driver, vbus_detect::HardwareVbusDetect},
 };
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
+#[cfg(not(feature = "toucan-dongle"))]
+use embassy_time::Timer;
 use embassy_usb::{
     Builder, Config,
     class::hid::{Config as HidConfig, HidBootProtocol, HidSubclass, HidWriter, State},
@@ -16,10 +18,10 @@ use kb_core::hid::KEYBOARD_REPORT_DESCRIPTOR as REPORT_DESCRIPTOR;
 pub(super) static REPORTS: Channel<CriticalSectionRawMutex, (u32, crate::usb_hid::Output), 64> =
     Channel::new();
 
-#[cfg(feature = "toucan-display")]
+#[cfg(not(feature = "toucan-dongle"))]
 static REPORTS: Channel<CriticalSectionRawMutex, (u32, crate::usb_hid::Output), 4> = Channel::new();
 
-#[cfg(feature = "toucan-display")]
+#[cfg(not(feature = "toucan-dongle"))]
 async fn route_usb() {
     use super::route;
     use crate::usb_hid;
@@ -70,11 +72,15 @@ async fn route_usb() {
     }
 }
 
-pub(super) async fn run_usb(peripheral: Peri<'static, peripherals::USBD>) {
+pub(crate) async fn run_usb(peripheral: Peri<'static, peripherals::USBD>) {
     let driver = Driver::new(peripheral, Irqs, HardwareVbusDetect::new(Irqs));
     let mut config = Config::new(
         0xc0de,
-        if cfg!(feature = "toucan-display") {
+        if cfg!(feature = "satellite-left") {
+            0xcafb
+        } else if cfg!(feature = "satellite-right") {
+            0xcafc
+        } else if cfg!(feature = "toucan-display") {
             0xcafd
         } else {
             0xcafe
@@ -85,9 +91,13 @@ pub(super) async fn run_usb(peripheral: Peri<'static, peripherals::USBD>) {
     {
         config.product = Some("kb.wlt Toucan Receiver");
     }
-    #[cfg(feature = "toucan-display")]
+    #[cfg(not(feature = "toucan-dongle"))]
     {
-        config.product = Some("kb.wlt Toucan USB");
+        config.product = Some(if cfg!(feature = "toucan-display") {
+            "kb.wlt Toucan USB"
+        } else {
+            "kb.wlt Paintbrush USB"
+        });
     }
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -127,7 +137,7 @@ pub(super) async fn run_usb(peripheral: Peri<'static, peripherals::USBD>) {
     let mut usb = builder.build();
     #[cfg(feature = "toucan-dongle")]
     let send = crate::usb_hid::send_strokes(&mut writer, &mut consumer, &REPORTS);
-    #[cfg(feature = "toucan-display")]
+    #[cfg(not(feature = "toucan-dongle"))]
     let send = join(
         crate::usb_hid::send_strokes_with_release(
             &mut writer,

@@ -1,6 +1,6 @@
 # Shared nRF52840 platform
 
-`nrf52840/` is the firmware Cargo workspace. Its manifest selects binary entry points from [toucan/](../toucan/), [paintbrush/](../paintbrush/), only. No standalone, example, diagnostic, or reset firmware entry points remain. Shared code provides clocks, USB HID, Nordic radio initialization and authentication, persistent bonds/settings, battery sensing, and the Prospector display and touch buses.
+`nrf52840/` is the firmware Cargo workspace. Its manifest selects binary entry points from [toucan/](../toucan/), [paintbrush/](../paintbrush/), only. The Paintbrush satellite entry point handles Solo, Duo and Trio at runtime. Shared code provides clocks, USB HID, Nordic radio initialization and authentication, persistent bonds/settings, battery sensing, and the Prospector display and touch buses.
 
 Use the root target catalog. Firmware builds require WABT 1.0.42 for ahead-of-time compilation of the production component.
 

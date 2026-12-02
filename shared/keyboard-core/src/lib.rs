@@ -7,6 +7,8 @@ pub mod chord;
 pub mod debounce;
 pub mod hid;
 pub mod host_target;
+#[path = "../../../paintbrush/firmware/profile.rs"]
+pub mod paintbrush;
 pub mod pipeline;
 pub mod split;
 pub mod storage;

@@ -4,7 +4,7 @@ use embassy_nrf::interrupt::{InterruptExt, Priority};
 use embassy_nrf::mode::Async;
 use embassy_nrf::{Peri, bind_interrupts, pac, peripherals, rng, usb};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
-#[cfg(any(feature = "prospector-display", feature = "toucan-display"))]
+#[cfg(not(feature = "toucan-right"))]
 use embassy_time::{Duration, with_timeout};
 use nrf_sdc::{self as sdc, mpsl};
 use static_cell::StaticCell;
@@ -26,11 +26,14 @@ bind_interrupts!(pub(crate) struct DisplayIrqs {
 });
 
 pub(crate) type ControllerType = sdc::SoftdeviceController<'static>;
-#[cfg(any(feature = "toucan", feature = "prospector-display"))]
 pub(crate) type Host<'d> = Stack<'d, ControllerType, DefaultPacketPool>;
 pub(crate) type Bonds = Mutex<CriticalSectionRawMutex, BondStore<'static>>;
 
-#[cfg(feature = "toucan-display")]
+#[cfg(any(
+    feature = "toucan-display",
+    feature = "satellite-left",
+    feature = "satellite-right"
+))]
 pub(crate) async fn accept_peripheral<'d>(
     stack: &'d Host<'_>,
     data: &[u8],
@@ -59,7 +62,11 @@ async fn mpsl_task(mpsl: &'static mpsl::MultiprotocolServiceLayer<'static>) -> !
     mpsl.run().await
 }
 
-#[cfg(any(not(feature = "toucan"), feature = "toucan-right"))]
+#[cfg(any(
+    feature = "satellite-left",
+    feature = "satellite-right",
+    feature = "toucan-right"
+))]
 pub(crate) fn device_id() -> u64 {
     pac::FICR.deviceid(0).read() as u64 | ((pac::FICR.deviceid(1).read() as u64) << 32)
 }
@@ -135,7 +142,7 @@ pub(crate) fn radio(
     )
 }
 
-#[cfg(any(feature = "prospector-display", feature = "toucan-display"))]
+#[cfg(not(feature = "toucan-right"))]
 pub(crate) async fn authenticate(
     connection: &Connection<'_, DefaultPacketPool>,
     stack: &Host<'_>,
@@ -150,7 +157,7 @@ pub(crate) async fn authenticate(
     wait_encrypted(connection, stack, bonds).await
 }
 
-#[cfg(any(feature = "prospector-display", feature = "toucan-display"))]
+#[cfg(not(feature = "toucan-right"))]
 pub(crate) async fn wait_encrypted(
     connection: &Connection<'_, DefaultPacketPool>,
     stack: &Host<'_>,

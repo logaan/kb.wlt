@@ -1,10 +1,23 @@
 # Paintbrush
 
-Two Paintbrush Bluetooth satellites send key snapshots to a USB-connected Prospector receiver. This is the only supported Paintbrush configuration. Standalone USB/Bluetooth HID keyboards, single-keyboard receivers, and OLED variants have been removed.
+Each Paintbrush runs on its own in Solo, works with its partner in Duo, or sends keys to a Prospector in Trio. Each half remembers its mode and direct host. Fresh installs start in Trio with USB as the saved direct host. Both halves drive a portrait 128×32 SSD1306 OLED at I²C address `0x3c` with SDA on P0.17 (D2), SCL on P0.20 (D3), and the header facing the user.
 
-Board-specific entry points and split application logic live in `firmware/`; shared Nordic radio, USB, storage, and LCD support live in [firmware/](../firmware/). The canonical Wavelet client is [braille.wlt](../clients/components/braille/braille.wlt). One Wavelet component handles braille mapping, menus, and display scenes on the receiver. The shared Rust host handles chord state, UEB Grade 1 buffering, bindings, and HID reports.
+## Choose a mode or host
 
-This setup remains available for development and future hardware verification; acceptance of the Toucan hardware does not imply Paintbrush hardware validation.
+Hold the two middle bottom-row keys together for one second, then release. Count positions left to right on the half you are configuring.
+
+| Top-row key | Selection |
+| --- | --- |
+| 1 | Solo. This half types independently. |
+| 2 | Duo. Set both halves to Duo. The right half connects to the left, which sends both halves’ keystrokes to its selected host. |
+| 3 | Trio. Set both halves to Trio and connect the Paintbrush Prospector to the computer by USB. |
+| 4 | Host selection. Available in Solo and on the Duo left half. |
+
+In host selection, the four top-row keys select BT 1 through BT 4. The first bottom-row key selects BT 5 and the second selects USB. The fourth bottom-row key cancels either picker. For Bluetooth, select a slot and pair **Paintbrush Left** or **Paintbrush Right** on the computer. For USB, plug the hosting half into the computer with a data cable. For Duo and Trio, the inter-board links connect automatically. The OLED shows the mode, destination and link status.
+
+In Solo, tap the inner bottom key for Space. Hold it alone for 400 ms to use dot 8 on the left or dot 7 on the right. For a Space chord, press another key before the hold threshold.
+
+Board-specific code lives in `paintbrush/firmware/`. The active host runs the canonical [Wavelet Braille client](../clients/components/braille/braille.wlt). The current Paintbrush firmware still needs hardware validation.
 
 ## Build and flash
 
@@ -28,9 +41,7 @@ Paintbrush defaults to nice!nano S140 v6 at `0x26000`; Prospector defaults to XI
 
 For subsequent Prospector updates, keep it connected by USB and open **Main Menu → Debug → UF2 Bootloader**. Select **Prospector** and choose **Enter UF2**. Double-tap reset to enter UF2 on the Paintbrush halves or directly on Prospector.
 
-Keep Prospector on USB and power the satellites from USB or batteries. Both halves pair automatically with the receiver; do not pair them through the computer's Bluetooth settings. The host sees **kb.wlt Split Receiver**. A satellite's USB connection only supplies power and bootloader access.
-
-Only the receiver executes the client. For a custom client, use `cargo xtask build paintbrush-prospector --source path/to/braille.wlt`; reflash only the receiver. Regenerate checked-in components with `./scripts/build --wasm-only` before committing changes to the canonical client.
+In Trio, keep the Prospector on USB and power the halves from USB or batteries. The computer sees **kb.wlt Split Receiver**. In Solo or Duo with USB selected, the hosting half types as **kb.wlt Paintbrush USB**.
 
 ## Receiver menus
 

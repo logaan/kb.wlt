@@ -518,13 +518,13 @@ async fn bootloader_ready(
 #[path = "application.rs"]
 mod application;
 #[cfg(feature = "toucan-display")]
-#[path = "ble_hid.rs"]
+#[path = "../../firmware/nrf52840/src/ble_hid.rs"]
 mod ble_hid;
 #[cfg(feature = "toucan-display")]
 #[path = "bootloader_link.rs"]
 mod bootloader_link;
 #[cfg(any(feature = "toucan-display", feature = "toucan-dongle"))]
-#[path = "receiver.rs"]
+#[path = "../../firmware/nrf52840/src/host_usb.rs"]
 pub(crate) mod receiver;
 #[cfg(any(feature = "toucan-display", feature = "toucan-dongle"))]
 #[path = "relay.rs"]

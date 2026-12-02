@@ -1,17 +1,22 @@
 #[cfg(feature = "prospector-display")]
 use crate::radio::DisplayIrqs;
-use crate::radio::{Bonds, address, device_id, radio};
 #[cfg(feature = "prospector-display")]
-use crate::radio::{Host, Irqs, authenticate};
+use crate::radio::Irqs;
+#[cfg(not(feature = "prospector-display"))]
+use crate::radio::device_id;
+use crate::radio::{Bonds, address, radio};
+use crate::radio::{Host, authenticate};
+#[cfg(not(feature = "prospector-display"))]
 use core::sync::atomic::{AtomicU8, Ordering};
 use embassy_executor::Spawner;
-#[cfg(feature = "prospector-display")]
 use embassy_futures::select::Either;
 use embassy_futures::{
     join::{join, join3},
     select::select,
 };
-use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull};
+#[cfg(not(feature = "prospector-display"))]
+use embassy_nrf::gpio::{Input, Pull};
+use embassy_nrf::gpio::{Level, Output, OutputDrive};
 #[cfg(feature = "prospector-display")]
 use embassy_nrf::interrupt::InterruptExt;
 use embassy_nrf::interrupt::Priority;
@@ -19,10 +24,9 @@ use embassy_nrf::interrupt::Priority;
 use embassy_nrf::usb::{Driver, vbus_detect::HardwareVbusDetect};
 use embassy_nrf::{Peri, peripherals};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+#[cfg(not(feature = "prospector-display"))]
 use embassy_sync::signal::Signal;
-#[cfg(feature = "prospector-display")]
 use embassy_sync::{channel::Channel, mutex::Mutex};
-#[cfg(feature = "prospector-display")]
 use embassy_time::{Duration, with_timeout};
 use embassy_time::{Instant, Timer};
 #[cfg(feature = "prospector-display")]
@@ -31,13 +35,12 @@ use embassy_usb::class::hid::{
 };
 #[cfg(feature = "prospector-display")]
 use embassy_usb::{Builder, Config};
+#[cfg(not(feature = "prospector-display"))]
 use kb_core::Debouncer;
-use kb_core::split::{Layout, PACKET_LEN, Snapshot};
 #[cfg(feature = "prospector-display")]
-use kb_core::{
-    hid::KEYBOARD_REPORT_DESCRIPTOR as REPORT_DESCRIPTOR,
-    split::{Receiver, Session},
-};
+use kb_core::hid::KEYBOARD_REPORT_DESCRIPTOR as REPORT_DESCRIPTOR;
+use kb_core::split::{Layout, PACKET_LEN, Snapshot};
+use kb_core::split::{Receiver, Session, Update};
 use nrf_sdc::{self as sdc, mpsl};
 use trouble_host::prelude::*;
 
@@ -49,25 +52,22 @@ const SNAPSHOT_UUID: Uuid = Uuid::new_long([
     0x44, 0x02, 0x12, 0x11, 0x4b, 0x57, 0xa7, 0x98, 0x6c, 0xaa, 0x03, 0xaf, 0x11, 0x00, 0x17, 0x7a,
 ]);
 
+#[cfg(not(feature = "prospector-display"))]
 static KEYS: AtomicU8 = AtomicU8::new(0);
+#[cfg(not(feature = "prospector-display"))]
 static KEY_CHANGED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
-#[cfg(feature = "prospector-display")]
 const LINK_TIMEOUT_MS: u32 = 500;
-#[cfg(feature = "prospector-display")]
 static EVENTS: Channel<CriticalSectionRawMutex, (u32, LinkEvent), 64> = Channel::new();
-#[cfg(feature = "prospector-display")]
 static ADVERTISEMENTS: Channel<CriticalSectionRawMutex, Discovered, 16> = Channel::new();
-#[cfg(feature = "prospector-display")]
 static CONNECT_LOCK: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
 
-#[cfg(feature = "prospector-display")]
 #[derive(Clone, Copy)]
 struct Discovered {
     address: Address,
+    route: u8,
     layout: Layout,
 }
 
-#[cfg(feature = "prospector-display")]
 #[derive(Clone, Copy)]
 enum LinkEvent {
     Open(usize, Snapshot),
@@ -75,23 +75,21 @@ enum LinkEvent {
     Close(usize),
 }
 
-#[cfg(feature = "prospector-display")]
 impl LinkEvent {
     async fn send(self) {
         EVENTS.send((Instant::now().as_millis() as u32, self)).await;
     }
 }
 
-#[cfg(feature = "prospector-display")]
 struct Discovery;
 
-#[cfg(feature = "prospector-display")]
 impl EventHandler for Discovery {
     fn on_adv_reports(&self, mut reports: LeAdvReportsIter<'_>) {
         while let Some(Ok(report)) = reports.next() {
-            if let Some(layout) = advertised_layout(report.data) {
+            if let Some((layout, route)) = advertised_layout(report.data) {
                 let _ = ADVERTISEMENTS.try_send(Discovered {
                     address: Address::new(report.addr_kind, report.addr),
+                    route,
                     layout,
                 });
             }
@@ -99,8 +97,7 @@ impl EventHandler for Discovery {
     }
 }
 
-#[cfg(feature = "prospector-display")]
-fn advertised_layout(mut data: &[u8]) -> Option<Layout> {
+fn advertised_layout(mut data: &[u8]) -> Option<(Layout, u8)> {
     let mut service = false;
     let mut layout = None;
     while !data.is_empty() {
@@ -121,8 +118,8 @@ fn advertised_layout(mut data: &[u8]) -> Option<Layout> {
         }
         if field.len() == 9 && field[..7] == [0xff, 0xff, 0xff, b'k', b'b', b'w', 1] {
             layout = match field[7] {
-                1 => Some(Layout::Left),
-                2 => Some(Layout::Right),
+                1 => Some((Layout::Left, field[8])),
+                2 => Some((Layout::Right, field[8])),
                 _ => None,
             };
         }
@@ -142,6 +139,7 @@ struct KeyService {
     snapshot: [u8; PACKET_LEN],
 }
 
+#[cfg(not(feature = "prospector-display"))]
 fn inputs(
     p0_31: Peri<'static, peripherals::P0_31>,
     p0_29: Peri<'static, peripherals::P0_29>,
@@ -164,6 +162,12 @@ fn inputs(
     ]
 }
 
+#[cfg(not(feature = "prospector-display"))]
+pub(crate) fn keys_changed() {
+    KEY_CHANGED.signal(());
+}
+
+#[cfg(not(feature = "prospector-display"))]
 async fn scan(inputs: [Input<'static>; 8], mut indicator: Output<'static>) {
     let mut debouncer = Debouncer::<8>::new(5);
     loop {
@@ -177,9 +181,6 @@ async fn scan(inputs: [Input<'static>; 8], mut indicator: Output<'static>) {
         debouncer = next;
         let keys = update.stable as u8;
         KEYS.store(keys, Ordering::Relaxed);
-        if update.pressed | update.released != 0 {
-            KEY_CHANGED.signal(());
-        }
         let illuminated = if crate::ble_bonds::storage_failed() {
             let phase = Instant::now().as_millis() % 2000;
             phase < 100 || (200..300).contains(&phase)
@@ -191,6 +192,7 @@ async fn scan(inputs: [Input<'static>; 8], mut indicator: Output<'static>) {
     }
 }
 
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
 pub async fn satellite(spawner: Spawner) {
     let mut config = crate::clock_config();
     config.time_interrupt_priority = Priority::P3;
@@ -208,7 +210,7 @@ pub async fn satellite(spawner: Spawner) {
         ),
         p.RNG,
         p.NVMC,
-        0,
+        1,
         1,
     );
     if inputs.iter().all(Input::is_low) {
@@ -217,8 +219,13 @@ pub async fn satellite(spawner: Spawner) {
             bonds.forget().await;
         }
     }
+    let mut config_bytes = [0; 512];
+    if let Ok(Some(length)) = bonds.load_config(&mut config_bytes) {
+        crate::settings::initialize(Some(&config_bytes[..length]));
+    }
+    crate::application::initialize();
     let saved = bonds.load_all().unwrap();
-    let mut resources: HostResources<DefaultPacketPool, 1, 3> = HostResources::new();
+    let mut resources: HostResources<DefaultPacketPool, 2, 6> = HostResources::new();
     let stack = trouble_host::new(controller, &mut resources)
         .set_random_address(address())
         .build();
@@ -227,7 +234,6 @@ pub async fn satellite(spawner: Spawner) {
     }
     let bonds = Bonds::new(bonds);
     let mut runner = stack.runner();
-    let mut peripheral = stack.peripheral();
     let server = SatelliteServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
         name: "kb.wlt satellite",
         appearance: &appearance::human_interface_device::KEYBOARD,
@@ -238,83 +244,162 @@ pub async fn satellite(spawner: Spawner) {
     } else {
         Layout::Right
     };
-    let connections = async {
-        let mut advertising = [0; 31];
-        let len = AdStructure::encode_slice(
-            &[
-                AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED),
-                AdStructure::CompleteServiceUuids128(&[SERVICE_BYTES]),
-                AdStructure::ManufacturerSpecificData {
-                    company_identifier: 0xffff,
-                    payload: &[b'k', b'b', b'w', 1, layout as u8, 0],
+    let battery = crate::battery::monitor(
+        p.SAADC,
+        embassy_nrf::saadc::ChannelConfig::single_ended(embassy_nrf::saadc::VddhDiv5Input),
+        5,
+        1,
+    );
+    let networking = satellite_links(&stack, &bonds, &server, layout, boot);
+    let controls = join(
+        crate::settings::run_controls(&stack, &bonds),
+        crate::settings::run_saves(&bonds),
+    );
+    let local = crate::application::run(layout, || KEYS.load(Ordering::Relaxed), peer_state);
+    let display = crate::oled::run(p.TWISPI0, p.P0_17, p.P0_20, || {
+        use kb_core::paintbrush::Mode;
+        let profile = crate::application::profile();
+        crate::oled::Status {
+            mode: match profile.mode {
+                Mode::Solo => "SOLO",
+                Mode::Duo => "DUO",
+                Mode::Trio => "TRIO",
+            },
+            target: profile.route(layout),
+            connected: SATELLITE_LINK.load(Ordering::Relaxed)
+                || crate::paintbrush_host::route::connection().ready(),
+            keys: KEYS.load(Ordering::Relaxed),
+            control_screen: crate::application::control_screen(),
+        }
+    });
+    let _ = join3(
+        runner.run_with_handler(&Discovery),
+        join3(networking, controls, local),
+        join3(
+            join(scan(inputs, indicator), battery),
+            display,
+            crate::paintbrush_host::run_usb(p.USBD),
+        ),
+    )
+    .await;
+}
+
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+async fn serve(
+    stack: &Host<'_>,
+    bonds: &Bonds,
+    server: &SatelliteServer<'_>,
+    layout: Layout,
+    boot: u32,
+    route: u8,
+) {
+    let mut peripheral = stack.peripheral();
+    let mut advertising = [0; 31];
+    let len = AdStructure::encode_slice(
+        &[
+            AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED),
+            AdStructure::CompleteServiceUuids128(&[SERVICE_BYTES]),
+            AdStructure::ManufacturerSpecificData {
+                company_identifier: 0xffff,
+                payload: &[b'k', b'b', b'w', 1, layout as u8, route],
+            },
+        ],
+        &mut advertising,
+    )
+    .unwrap();
+    loop {
+        let advertisement = peripheral
+            .advertise(
+                &Default::default(),
+                Advertisement::ConnectableScannableUndirected {
+                    adv_data: &advertising[..len],
+                    scan_data: &[],
                 },
-            ],
-            &mut advertising,
-        )
-        .unwrap();
-        loop {
-            let advertisement = peripheral
-                .advertise(
-                    &Default::default(),
-                    Advertisement::ConnectableScannableUndirected {
-                        adv_data: &advertising[..len],
-                        scan_data: &[],
-                    },
-                )
-                .await;
-            let Ok(advertisement) = advertisement else {
-                Timer::after_millis(100).await;
-                continue;
-            };
-            let Ok(connection) = advertisement.accept().await else {
-                continue;
-            };
-            if connection.set_bondable(true).is_err() {
-                continue;
-            }
-            let connection = connection.with_attribute_server(&server).unwrap();
-            let notify = async {
-                let mut sequence = 0u16;
-                loop {
-                    if connection
-                        .raw()
-                        .security_level()
-                        .map(|s| s.encrypted())
-                        .unwrap_or(false)
-                        && server.keys.snapshot.should_notify(&connection)
+            )
+            .await;
+        let Ok(advertisement) = advertisement else {
+            Timer::after_millis(100).await;
+            continue;
+        };
+        let Ok(connection) = advertisement.accept().await else {
+            continue;
+        };
+        if crate::paintbrush_host::ble_hid::is_hid_peer(
+            &*bonds.lock().await,
+            &connection.peer_identity(),
+        ) || connection.set_bondable(true).is_err()
+        {
+            continue;
+        }
+        let connection = connection.with_attribute_server(server).unwrap();
+        let notify = async {
+            let mut sequence = 0u16;
+            loop {
+                if connection
+                    .raw()
+                    .security_level()
+                    .map(|s| s.encrypted())
+                    .unwrap_or(false)
+                    && server.keys.snapshot.should_notify(&connection)
+                {
+                    SATELLITE_LINK.store(true, Ordering::Relaxed);
+                    let snapshot = Snapshot {
+                        node: device_id(),
+                        boot,
+                        sequence,
+                        layout,
+                        battery: crate::battery::level(),
+                        keys: crate::application::forward_keys(),
+                    };
+                    if server
+                        .keys
+                        .snapshot
+                        .notify(&connection, &snapshot.encode(), true)
+                        .await
+                        .is_err()
                     {
-                        let snapshot = Snapshot {
-                            node: device_id(),
-                            boot,
-                            sequence,
-                            layout,
-                            battery: crate::battery::level(),
-                            keys: KEYS.load(Ordering::Relaxed),
-                        };
-                        if server
-                            .keys
-                            .snapshot
-                            .notify(&connection, &snapshot.encode(), true)
-                            .await
-                            .is_err()
-                        {
-                            break;
-                        }
-                        sequence = sequence.wrapping_add(1);
+                        break;
                     }
-                    let _ = select(KEY_CHANGED.wait(), Timer::after_millis(100)).await;
+                    sequence = sequence.wrapping_add(1);
                 }
-            };
-            let events = async {
-                loop {
-                    match connection.next().await {
-                        GattConnectionEvent::Disconnected { .. } => break,
-                        GattConnectionEvent::PairingComplete {
-                            bond: Some(bond), ..
-                        } => {
-                            let mut bonds = bonds.lock().await;
-                            bonds.remember(&bond).await;
+                let _ = select(KEY_CHANGED.wait(), Timer::after_millis(100)).await;
+            }
+        };
+        let events = async {
+            loop {
+                match connection.next().await {
+                    GattConnectionEvent::Disconnected { .. } => break,
+                    GattConnectionEvent::PairingComplete {
+                        bond: Some(bond), ..
+                    } => {
+                        let mut bonds = bonds.lock().await;
+                        bonds.remember(&bond).await;
+                        bonds
+                            .remember_client_table(
+                                &server.server,
+                                connection.raw(),
+                                crate::ble_bonds::PAINTBRUSH_LINK_SCHEMA,
+                            )
+                            .await;
+                    }
+                    GattConnectionEvent::Encrypted { security_level, .. }
+                        if security_level.encrypted() =>
+                    {
+                        bonds.lock().await.restore_client_table(
+                            &server.server,
+                            connection.raw(),
+                            crate::ble_bonds::PAINTBRUSH_LINK_SCHEMA,
+                        );
+                    }
+                    GattConnectionEvent::Gatt { event } => {
+                        let changed = matches!(&event, GattEvent::Write(_));
+                        if let Ok(reply) = event.accept() {
+                            reply.send().await;
+                        }
+                        if changed {
                             bonds
+                                .lock()
+                                .await
                                 .remember_client_table(
                                     &server.server,
                                     connection.raw(),
@@ -322,51 +407,99 @@ pub async fn satellite(spawner: Spawner) {
                                 )
                                 .await;
                         }
-                        GattConnectionEvent::Encrypted { security_level, .. }
-                            if security_level.encrypted() =>
-                        {
-                            bonds.lock().await.restore_client_table(
-                                &server.server,
-                                connection.raw(),
-                                crate::ble_bonds::PAINTBRUSH_LINK_SCHEMA,
-                            );
-                        }
-                        GattConnectionEvent::Gatt { event } => {
-                            let changed = matches!(&event, GattEvent::Write(_));
-                            if let Ok(reply) = event.accept() {
-                                reply.send().await;
-                            }
-                            if changed {
-                                bonds
-                                    .lock()
-                                    .await
-                                    .remember_client_table(
-                                        &server.server,
-                                        connection.raw(),
-                                        crate::ble_bonds::PAINTBRUSH_LINK_SCHEMA,
-                                    )
-                                    .await;
-                            }
-                        }
-                        _ => {}
                     }
+                    _ => {}
                 }
-            };
-            let _ = select(events, notify).await;
-        }
-    };
-    let battery = crate::battery::monitor(
-        p.SAADC,
-        embassy_nrf::saadc::ChannelConfig::single_ended(embassy_nrf::saadc::VddhDiv5Input),
-        5,
-        1,
+            }
+        };
+        let _ = select(events, notify).await;
+        SATELLITE_LINK.store(false, Ordering::Relaxed);
+    }
+}
+
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+static SATELLITE_LINK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+static PEER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+fn peer_state() -> (u16, bool, u32) {
+    let state = PEER.load(Ordering::Relaxed);
+    ((state & 511) as u16, state & 512 != 0, state >> 10)
+}
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+fn set_peer(keys: u16, connected: bool) {
+    let (_, old, generation) = peer_state();
+    PEER.store(
+        ((generation + u32::from(old != connected)) << 10)
+            | (u32::from(connected) << 9)
+            | u32::from(keys),
+        Ordering::Relaxed,
     );
-    join3(
-        runner.run(),
-        connections,
-        join(scan(inputs, indicator), battery),
-    )
-    .await;
+}
+
+#[cfg(any(feature = "satellite-left", feature = "satellite-right"))]
+async fn satellite_links(
+    stack: &Host<'_>,
+    bonds: &Bonds,
+    server: &SatelliteServer<'_>,
+    layout: Layout,
+    boot: u32,
+) {
+    use kb_core::paintbrush::Mode;
+    loop {
+        let profile = crate::application::profile();
+        let satellite =
+            profile.mode == Mode::Trio || (profile.mode == Mode::Duo && layout == Layout::Right);
+        let link = async {
+            if satellite {
+                serve(
+                    stack,
+                    bonds,
+                    server,
+                    layout,
+                    boot,
+                    u8::from(profile.mode == Mode::Duo),
+                )
+                .await;
+            } else {
+                let peer = async {
+                    if profile.mode == Mode::Duo {
+                        let events = async {
+                            let mut receiver = Receiver::<2>::new(LINK_TIMEOUT_MS);
+                            let mut sessions = [None; 2];
+                            loop {
+                                let update = next_update(&mut receiver, &mut sessions, true).await;
+                                if update.cancel_chord {
+                                    set_peer(0, false);
+                                }
+                                set_peer(update.keys, receiver.is_connected(1));
+                            }
+                        };
+                        join(peer_loop(stack, bonds, 1, Layout::Right, 1), events).await;
+                    }
+                };
+                let hid = async {
+                    if profile.target.is_bluetooth() {
+                        loop {
+                            crate::paintbrush_host::advertise(stack, bonds, profile.target).await;
+                            Timer::after_millis(20).await;
+                        }
+                    }
+                };
+                join(peer, hid).await;
+                core::future::pending::<()>().await;
+            }
+        };
+        let changed = async {
+            while crate::application::profile() == profile {
+                Timer::after_millis(5).await;
+            }
+        };
+        let _ = select(link, changed).await;
+        EVENTS.clear();
+        SATELLITE_LINK.store(false, Ordering::Relaxed);
+        set_peer(0, false);
+    }
 }
 
 #[cfg(feature = "prospector-display")]
@@ -429,8 +562,8 @@ pub async fn central(spawner: Spawner) {
     let bonds = Bonds::new(bonds);
     let mut runner = stack.runner();
     let links = join(
-        peer_loop(&stack, &bonds, 0, Layout::Left),
-        peer_loop(&stack, &bonds, 1, Layout::Right),
+        peer_loop(&stack, &bonds, 0, Layout::Left, 0),
+        peer_loop(&stack, &bonds, 1, Layout::Right, 0),
     );
     let application = join(process_keys(), run_usb(p.USBD));
     let settings = join(
@@ -445,8 +578,7 @@ pub async fn central(spawner: Spawner) {
     let _ = join(keyboard, display).await;
 }
 
-#[cfg(feature = "prospector-display")]
-async fn peer_loop(stack: &Host<'_>, bonds: &Bonds, slot: usize, layout: Layout) {
+async fn peer_loop(stack: &Host<'_>, bonds: &Bonds, slot: usize, layout: Layout, route: u8) {
     loop {
         while !crate::settings::bluetooth_enabled() {
             Timer::after_millis(50).await;
@@ -472,7 +604,7 @@ async fn peer_loop(stack: &Host<'_>, bonds: &Bonds, slot: usize, layout: Layout)
                     let discovery = async {
                         loop {
                             let candidate = ADVERTISEMENTS.receive().await;
-                            if candidate.layout == layout {
+                            if candidate.layout == layout && candidate.route == route {
                                 break candidate;
                             }
                         }
@@ -522,7 +654,6 @@ async fn peer_loop(stack: &Host<'_>, bonds: &Bonds, slot: usize, layout: Layout)
     }
 }
 
-#[cfg(feature = "prospector-display")]
 async fn receive_snapshots(
     stack: &Host<'_>,
     bonds: &Bonds,
@@ -611,62 +742,71 @@ async fn receive_snapshots(
     let _ = select(client.task(), receive).await;
 }
 
-#[cfg(feature = "prospector-display")]
-async fn process_keys() {
-    let mut receiver = Receiver::<2>::new(LINK_TIMEOUT_MS);
-    let mut sessions: [Option<Session>; 2] = [None; 2];
-    let mut client = kb_component_runtime::BrailleComponent::new_embedded().ok();
-    crate::braille_receiver::run(&mut client, async |accept| {
-        let now = Instant::now().as_millis() as u32;
-        let (next, mut update) = receiver.expire(now);
-        receiver = next;
-        let event = if accept {
-            match select(EVENTS.receive(), Timer::after_millis(5)).await {
-                Either::First(event) => Some(event),
-                Either::Second(_) => None,
+async fn next_update(
+    receiver: &mut Receiver<2>,
+    sessions: &mut [Option<Session>; 2],
+    accept: bool,
+) -> Update {
+    let now = Instant::now().as_millis() as u32;
+    let (next, mut update) = receiver.expire(now);
+    *receiver = next;
+    let event = if accept {
+        match select(EVENTS.receive(), Timer::after_millis(5)).await {
+            Either::First(event) => Some(event),
+            Either::Second(_) => None,
+        }
+    } else {
+        Timer::after_millis(1).await;
+        None
+    };
+    let now = Instant::now().as_millis() as u32;
+    if let Some((received_at, event)) = event.filter(|(received_at, event)| {
+        matches!(event, LinkEvent::Close(_)) || now.wrapping_sub(*received_at) < LINK_TIMEOUT_MS
+    }) {
+        let result = match event {
+            LinkEvent::Open(slot, snapshot) => {
+                let (next, session, opened) = receiver
+                    .connect(slot, snapshot.node, snapshot.layout, received_at)
+                    .unwrap();
+                *receiver = next;
+                sessions[slot] = Some(session);
+                update.cancel_chord |= opened.cancel_chord;
+                receiver.receive(session, snapshot, received_at).ok()
             }
-        } else {
-            Timer::after_millis(1).await;
-            None
-        };
-        let now = Instant::now().as_millis() as u32;
-        if let Some((received_at, event)) = event.filter(|(received_at, event)| {
-            matches!(event, LinkEvent::Close(_)) || now.wrapping_sub(*received_at) < LINK_TIMEOUT_MS
-        }) {
-            let result = match event {
-                LinkEvent::Open(slot, snapshot) => {
+            LinkEvent::Snapshot(slot, snapshot) => {
+                if !receiver.is_connected(slot) {
                     let (next, session, opened) = receiver
                         .connect(slot, snapshot.node, snapshot.layout, received_at)
                         .unwrap();
-                    receiver = next;
-                    sessions[slot] = Some(session);
+                    *receiver = next;
                     update.cancel_chord |= opened.cancel_chord;
-                    receiver.receive(session, snapshot, received_at).ok()
+                    sessions[slot] = Some(session);
                 }
-                LinkEvent::Snapshot(slot, snapshot) => {
-                    if !receiver.is_connected(slot) {
-                        let (next, session, opened) = receiver
-                            .connect(slot, snapshot.node, snapshot.layout, received_at)
-                            .unwrap();
-                        receiver = next;
-                        update.cancel_chord |= opened.cancel_chord;
-                        sessions[slot] = Some(session);
-                    }
-                    sessions[slot]
-                        .and_then(|session| receiver.receive(session, snapshot, received_at).ok())
-                }
-                LinkEvent::Close(slot) => sessions[slot]
-                    .take()
-                    .and_then(|session| receiver.disconnect(session).ok()),
-            };
-            if let Some((next, received)) = result {
-                update.cancel_chord |= received.cancel_chord;
-                update.keys = received.keys;
-                update.pressed |= received.pressed;
-                update.released |= received.released;
-                receiver = next;
+                sessions[slot]
+                    .and_then(|session| receiver.receive(session, snapshot, received_at).ok())
             }
+            LinkEvent::Close(slot) => sessions[slot]
+                .take()
+                .and_then(|session| receiver.disconnect(session).ok()),
+        };
+        if let Some((next, received)) = result {
+            update.cancel_chord |= received.cancel_chord;
+            update.keys = received.keys;
+            update.pressed |= received.pressed;
+            update.released |= received.released;
+            *receiver = next;
         }
+    }
+    update
+}
+
+#[cfg(feature = "prospector-display")]
+async fn process_keys() {
+    let mut receiver = Receiver::<2>::new(LINK_TIMEOUT_MS);
+    let mut sessions = [None; 2];
+    let mut client = kb_component_runtime::BrailleComponent::new_embedded().ok();
+    crate::braille_receiver::run(&mut client, async |accept| {
+        let update = next_update(&mut receiver, &mut sessions, accept).await;
         Some((
             update,
             kb_client_session::Links {

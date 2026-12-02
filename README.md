@@ -30,7 +30,7 @@ The build regenerates Wasm and writes all six UF2 images to `dist/release/`. It 
 ./scripts/flash dist/release/toucan-prospector.uf2 /Volumes/XIAO-SENSE
 ```
 
-A release contains six UF2s across the Toucan and Paintbrush install kits. Use the matching images from the same kit. The Toucan left half handles typing and can send reports through Prospector, to one of five Bluetooth hosts, or over its own USB port. Paintbrush sends reports through its USB Prospector. After editing Wavelet sources, run `./scripts/build` or `./scripts/build --wasm-only` and commit the generated changes. Release builds use the checked-in Wasm.
+A release contains six UF2s across the Toucan and Paintbrush install kits. Use the matching images from the same kit. The Toucan left half handles typing and can send reports through Prospector, to one of five Bluetooth hosts, or over its own USB port. Paintbrush supports Solo on either half, Duo through the left half, and Trio through its Prospector. Solo and Duo support USB and five Bluetooth host slots. After editing Wavelet sources, run `./scripts/build` or `./scripts/build --wasm-only` and commit the generated changes. Release builds use the checked-in Wasm.
 
 ## Validation and releases
 
