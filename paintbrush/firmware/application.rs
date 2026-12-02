@@ -139,7 +139,7 @@ pub(crate) async fn run(
         let raw = raw_keys();
         let old = profile();
         let mut selected = old;
-        let consumed = controls.sample(raw, now, &mut selected, layout);
+        let consumed = controls.sample(raw, &mut selected, layout);
         block_forward &= raw != 0;
         let outgoing = if block_forward || consumed || selected.route(layout) != Target::Prospector
         {

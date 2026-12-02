@@ -4,7 +4,7 @@ Each Paintbrush runs on its own in Solo, works with its partner in Duo, or sends
 
 ## Choose a mode or host
 
-Hold the two middle bottom-row keys together for one second, then release. Count positions left to right on the half you are configuring.
+The gear on the home screen shows the local mode shortcut. Tap the two middle bottom-row keys together and release. In Solo, include the inner bottom key (Space) in that tap. Count positions left to right on the half you are configuring.
 
 | Top-row key | Selection |
 | --- | --- |
@@ -47,7 +47,7 @@ In Trio, keep the Prospector on USB and power the halves from USB or batteries. 
 
 ## Braille menus
 
-Hold Space and chord **⠟** to open the Braille menu. Release the dots to choose another chord while keeping Space held.
+Tap Space and **⠟** together to open the Braille menu. The home screen shows the shortcut beside the three-line menu icon. Each bordered grid represents a half, with one lit pixel per pressed key. Duo and Trio show the left and right grids side by side. Release the dots to choose another chord while keeping Space held.
 
 In menus, Space+**⠁** goes to the previous item, Space+**⠈** goes to the next item, Space+**⠑** opens the selected item, and Space+**⠃** goes back. **⠓** opens Help. The active host handles menu chords. Release all keys before resuming typing. Settings and bindings save asynchronously. Bluetooth reconnection and pairing reset are available in Configuration.
 

@@ -15,6 +15,8 @@
 
 ### Changed
 
+- Paintbrush home screens show the Braille and mode menu shortcuts as physical key diagrams. Tap and release the mode chord to open it.
+
 - The flash picker shows each UF2 file’s local modification date and time.
 
 - The flash helper offers fuzzy-searchable firmware and bootloader tables using fzf and waits for confirmation even when only one bootloader is mounted.

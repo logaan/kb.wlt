@@ -38,6 +38,25 @@ Def oled-battery Fn {frame: display-frame y: s64 side: string level: u8 online: 
       display-box(frame 1 2 add(y 11) div(mul(to-s64(level) 24) 100) 2 1 0)
       frame
 
+Def oled-keys Fn {frame: display-frame x: s64 y: s64 mask: u8}
+  fold(Fn {acc: display-frame i: s64}
+    If display-bit(mask get(The list(s64) [1 2 4 8 16 32 64 128] i))
+      display-box(acc 1 add(x add(2 rem(i 4))) add(y add(2 div(i 4))) 1 1 1 0)
+      acc
+    display-box(frame 2 x y 8 6 1 0) range(0 8))
+
+Def oled-menu-hints Fn {frame: display-frame mode: u8 side: u8}
+  Let {solo: eq(mode 1)
+       frame: fold(Fn {acc: display-frame y: s64} display-line(acc 2 y 8 y 1 1)
+         frame The list(s64) [65 67 69])
+       frame: If solo oled-keys(frame 12 64 If eq(side 1) The u8 190 The u8 243)
+         oled-keys(oled-keys(frame 12 64 142) 22 64 3)
+       frame: display-box(frame 2 3 75 5 5 1 1)
+       frame: display-box(frame 1 5 77 1 1 1 0)
+       frame: display-line(display-line(frame 5 74 5 75 1 1) 5 79 5 80 1 1)
+       frame: display-line(display-line(frame 2 77 3 77 1 1) 7 77 8 77 1 1)}
+    oled-keys(frame 12 74 If solo If eq(side 1) The u8 224 The u8 112 The u8 96)
+
 Def oled-home Fn {model: list(u8) mode: u8 target: u8 connection: u8 side: u8}
   Let {frame: oled-heading(str-cat(oled-mode(mode) If eq(side 1) " L" " R"))
        frame: display-text(frame 0 18 1 1 oled-target(target mode))
@@ -50,8 +69,9 @@ Def oled-home Fn {model: list(u8) mode: u8 target: u8 connection: u8 side: u8}
            display-box(frame 1 15 59 3 3 1 1)
          display-line(display-line(frame 8 46 23 61 1 2) 23 46 8 61 1 2)
        flags: display-get(model 7 0)
-       frame: oled-battery(frame 78 "L" display-get(model 8 255) display-bit(flags 1))}
-    oled-battery(frame 104 "R" display-get(model 9 255) display-bit(flags 2))
+       frame: oled-menu-hints(frame mode side)
+       frame: oled-battery(frame 86 "L" display-get(model 8 255) display-bit(flags 1))}
+    oled-battery(frame 107 "R" display-get(model 9 255) display-bit(flags 2))
 
 Def oled-cells Fn {frame: display-frame y: s64 cells: list(u16)}
   fold(Fn {acc: display-frame i: s64}
@@ -142,7 +162,7 @@ Def oled-render Fn {screen: u8 model: list(u8) selected: s64 detail: string}
         (1 oled-typing(model detail))
         (4 oled-reference(model selected false))
         (5 oled-reference(model selected false))
-        (13 If ge(selected display-host-help-index) oled-lines(oled-heading("Host") 20 "Hold 6+7 for Mode. 4 opens Host. 1-5 BT. 6 USB." 12)
+        (13 If ge(selected display-host-help-index) oled-lines(oled-heading("Host") 20 "Tap the gear chord for Mode. 4 opens Host. 1-5 BT. 6 USB." 12)
           oled-reference(model selected true))
         (_ oled-menu(screen model selected detail))]
 

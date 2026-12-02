@@ -109,7 +109,8 @@ impl SoloSpace {
 
 #[derive(Default)]
 pub struct Controls {
-    since: Option<u32>,
+    pressed: u8,
+    matched: bool,
     screen: u8,
     guard: bool,
 }
@@ -119,21 +120,29 @@ impl Controls {
         self.screen
     }
 
-    pub fn sample(&mut self, keys: u8, now: u32, profile: &mut Profile, layout: Layout) -> bool {
+    pub fn sample(&mut self, keys: u8, profile: &mut Profile, layout: Layout) -> bool {
         if self.guard {
             self.guard = keys != 0;
             return true;
         }
         if self.screen == 0 {
-            if keys != 0x60 {
-                self.since = None;
+            let shortcut = match (profile.mode, layout) {
+                (Mode::Solo, Layout::Left) => 0xe0,
+                (Mode::Solo, Layout::Right) => 0x70,
+                _ => 0x60,
+            };
+            if keys != 0 {
+                self.pressed |= keys;
+                self.matched |= keys == shortcut;
                 return false;
             }
-            if now.wrapping_sub(*self.since.get_or_insert(now)) < 1000 {
-                return false;
+            let open = self.matched && self.pressed == shortcut;
+            self.pressed = 0;
+            self.matched = false;
+            if open {
+                self.screen = 1;
             }
-            self.since = None;
-            self.screen = 1;
+            return open;
         } else if keys.count_ones() == 1 {
             let index = keys.trailing_zeros() as u8;
             match (self.screen, index) {
@@ -166,20 +175,20 @@ mod tests {
     fn mode_and_host_selection_wait_for_release() {
         let mut controls = Controls::default();
         let mut profile = Profile::INITIAL;
-        for (now, keys) in [(0, 96), (1000, 96), (1001, 1), (1010, 0), (1020, 1)] {
-            controls.sample(keys, now, &mut profile, Layout::Left);
+        for keys in [32, 96, 64, 0, 1] {
+            controls.sample(keys, &mut profile, Layout::Left);
         }
         assert_eq!(profile.mode, Mode::Solo);
-        for (now, keys) in [
-            (1030, 0),
-            (1100, 96),
-            (2100, 96),
-            (2110, 0),
-            (2120, 8),
-            (2130, 0),
-            (2140, 16),
-        ] {
-            controls.sample(keys, now, &mut profile, Layout::Left);
+        for keys in [0, 96, 0] {
+            controls.sample(keys, &mut profile, Layout::Left);
+        }
+        assert_eq!(controls.screen(), 0);
+        for keys in [224, 225, 224, 0] {
+            controls.sample(keys, &mut profile, Layout::Left);
+        }
+        assert_eq!(controls.screen(), 0);
+        for keys in [224, 0, 8, 0, 16] {
+            controls.sample(keys, &mut profile, Layout::Left);
         }
         assert_eq!(profile.target, Target::Bluetooth5);
         let mut bytes = [0; Profile::LEN];

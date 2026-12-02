@@ -943,3 +943,53 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
         assert_eq!((next >> 8) as u16, 257);
     }
 }
+
+#[test]
+fn portrait_menu_diagrams_match_the_physical_shortcuts() {
+    use kb_core::paintbrush::{Controls, Mode, Profile, SoloSpace};
+    use kb_core::split::Layout;
+
+    let mut guest = BrailleComponent::new(PAINTBRUSH_HALF).unwrap();
+    for mode in [Mode::Solo, Mode::Duo, Mode::Trio] {
+        for layout in [Layout::Left, Layout::Right] {
+            let mut model = Model::home(Links::default()).bytes;
+            model
+                .extend_from_slice(&[mode as u8, 0, layout as u8, 6, 3])
+                .unwrap();
+            let scene = guest.render(32, 128, model.as_slice(), "").unwrap();
+            let diagram = |x: u8, y: u8| {
+                let mut mask = 0u8;
+                let commands = commands(scene.as_slice());
+                assert!(
+                    commands
+                        .iter()
+                        .any(|c| c[..9] == [2, x, 0, y, 0, 8, 0, 6, 0])
+                );
+                for c in commands {
+                    if c[0] == 1
+                        && c[5..9] == [1, 0, 1, 0]
+                        && (x + 2..x + 6).contains(&c[1])
+                        && (y + 2..y + 4).contains(&c[3])
+                    {
+                        mask |= 1 << ((c[3] - y - 2) * 4 + c[1] - x - 2);
+                    }
+                }
+                mask
+            };
+            let keys = if mode == Mode::Solo {
+                SoloSpace::default().sample(layout, diagram(12, 64), 0)
+            } else {
+                Layout::Left.map(diagram(12, 64)) | Layout::Right.map(diagram(22, 64))
+            };
+            assert_eq!(keys, LEADER);
+            let mut controls = Controls::default();
+            let mut profile = Profile {
+                mode,
+                target: Target::Usb,
+            };
+            controls.sample(diagram(12, 74), &mut profile, layout);
+            controls.sample(0, &mut profile, layout);
+            assert_eq!(controls.screen(), 1);
+        }
+    }
+}
