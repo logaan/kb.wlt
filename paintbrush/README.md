@@ -4,7 +4,7 @@ Each Paintbrush runs on its own in Solo, works with its partner in Duo, or sends
 
 ## Choose a mode or host
 
-The gear on the home screen shows the local mode shortcut. Tap the two middle bottom-row keys together and release. In Solo, include the inner bottom key (Space) in that tap. Count positions left to right on the half you are configuring.
+The gear on the home screen shows the local mode shortcut. Tap the two middle bottom-row keys together and release. In Solo, include the outer bottom key (Space) in that tap. Count positions left to right on the half you are configuring.
 
 | Top-row key | Selection |
 | --- | --- |
@@ -17,7 +17,14 @@ In host selection, the four top-row keys select BT 1 through BT 4. The first bot
 
 The portrait OLED uses the Toucan Braille interface. At rest it shows the connection and battery status. While you chord, it shows the Braille cell and character preview. After release the output stays on screen for one second. In Duo the right screen follows the left half’s typing and menus. In Trio both screens follow the Prospector, including touch navigation. Flash the matching images on all participating boards for display synchronization.
 
-In Solo, tap the inner bottom key for Space. Hold it alone for 400 ms to use dot 8 on the left or dot 7 on the right. For a Space chord, press another key before the hold threshold.
+Solo rows are listed from left to right as viewed while typing.
+
+| Half | Top row | Bottom row |
+| --- | --- | --- |
+| Right | 1 · 2 · 3 · 7 | 4 · 5 · 6 · Space |
+| Left | 7 · 3 · 2 · 1 | Space · 6 · 5 · 4 |
+
+Tap Space for a space or hold it alone for 400 ms to use dot 8. For a Space chord, press another key before the hold threshold.
 
 Board-specific code lives in `paintbrush/firmware/`. The active host runs the canonical [Wavelet Braille client](../clients/components/braille/braille.wlt). The current Paintbrush firmware still needs hardware validation.
 

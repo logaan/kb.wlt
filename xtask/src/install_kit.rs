@@ -114,7 +114,7 @@ fn toucan_map() -> Result<String> {
 }
 
 fn paintbrush_map() -> String {
-    let mut out = String::from("BRAILLE\n\n");
+    let mut out = String::from("BRAILLE (DUO AND TRIO)\n\n");
     let rows = (0..2)
         .map(|row| {
             [Layout::Left, Layout::Right]
@@ -124,7 +124,20 @@ fn paintbrush_map() -> String {
         })
         .collect::<Vec<_>>();
     diagram(&mut out, &rows, 4);
-    out.push_str("\n- : unassigned\nSpace : either inner bottom key\n");
+    out.push_str("\n- : unassigned\nSpace : either inner bottom key\n\nSOLO (left | right)\n\n");
+    diagram(
+        &mut out,
+        &[
+            ["7", "3", "2", "1", "1", "2", "3", "7"]
+                .map(String::from)
+                .into(),
+            ["Space", "6", "5", "4", "4", "5", "6", "Space"]
+                .map(String::from)
+                .into(),
+        ],
+        4,
+    );
+    out.push_str("\nTap Space for a space. Hold Space alone for 400 ms for dot 8.\n");
     out
 }
 

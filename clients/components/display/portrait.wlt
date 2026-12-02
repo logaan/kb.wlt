@@ -49,13 +49,13 @@ Def oled-menu-hints Fn {frame: display-frame mode: u8 side: u8}
   Let {solo: eq(mode 1)
        frame: fold(Fn {acc: display-frame y: s64} display-line(acc 2 y 8 y 1 1)
          frame The list(s64) [65 67 69])
-       frame: If solo oled-keys(frame 12 64 If eq(side 1) The u8 190 The u8 243)
+       frame: If solo oled-keys(frame 12 64 If eq(side 1) The u8 222 The u8 183)
          oled-keys(oled-keys(frame 12 64 142) 22 64 3)
        frame: display-box(frame 2 3 75 5 5 1 1)
        frame: display-box(frame 1 5 77 1 1 1 0)
        frame: display-line(display-line(frame 5 74 5 75 1 1) 5 79 5 80 1 1)
        frame: display-line(display-line(frame 2 77 3 77 1 1) 7 77 8 77 1 1)}
-    oled-keys(frame 12 74 If solo If eq(side 1) The u8 224 The u8 112 The u8 96)
+    oled-keys(frame 12 74 If solo If eq(side 1) The u8 112 The u8 224 The u8 96)
 
 Def oled-home Fn {model: list(u8) mode: u8 target: u8 connection: u8 side: u8}
   Let {frame: oled-heading(str-cat(oled-mode(mode) If eq(side 1) " L" " R"))

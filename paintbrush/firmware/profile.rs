@@ -63,8 +63,8 @@ impl Profile {
 
 fn solo_keys(layout: Layout, keys: u8) -> u16 {
     match layout {
-        Layout::Left => map_keys(keys, &[64, 4, 2, 1, 8, 16, 32, 256]),
-        Layout::Right => map_keys(keys, &[8, 16, 32, 128, 256, 4, 2, 1]),
+        Layout::Left => map_keys(keys, &[64, 4, 2, 1, 256, 32, 16, 8]),
+        Layout::Right => map_keys(keys, &[1, 2, 4, 64, 8, 16, 32, 256]),
     }
 }
 
@@ -95,13 +95,7 @@ impl SoloSpace {
         }
         match self {
             Self::Waiting(_) => 0,
-            Self::ExtraDot => {
-                (keys & !SPACE)
-                    | match layout {
-                        Layout::Left => 128,
-                        Layout::Right => 64,
-                    }
-            }
+            Self::ExtraDot => (keys & !SPACE) | 128,
             _ => keys,
         }
     }
@@ -127,8 +121,8 @@ impl Controls {
         }
         if self.screen == 0 {
             let shortcut = match (profile.mode, layout) {
-                (Mode::Solo, Layout::Left) => 0xe0,
-                (Mode::Solo, Layout::Right) => 0x70,
+                (Mode::Solo, Layout::Left) => 0x70,
+                (Mode::Solo, Layout::Right) => 0xe0,
                 _ => 0x60,
             };
             if keys != 0 {
@@ -183,11 +177,11 @@ mod tests {
             controls.sample(keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.screen(), 0);
-        for keys in [224, 225, 224, 0] {
+        for keys in [112, 113, 112, 0] {
             controls.sample(keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.screen(), 0);
-        for keys in [224, 0, 8, 0, 16] {
+        for keys in [112, 0, 8, 0, 16] {
             controls.sample(keys, &mut profile, Layout::Left);
         }
         assert_eq!(profile.target, Target::Bluetooth5);
@@ -209,9 +203,7 @@ mod tests {
 
     #[test]
     fn solo_space_taps_chords_and_reaches_the_eighth_key() {
-        for (layout, thumb, missing, first) in
-            [(Layout::Left, 128, 128, 64), (Layout::Right, 16, 64, 8)]
-        {
+        for (layout, thumb, first) in [(Layout::Left, 16, 64), (Layout::Right, 128, 1)] {
             let mut space = SoloSpace::default();
             assert_eq!(space.sample(layout, thumb, 0), 0);
             assert_eq!(space.sample(layout, 0, 200), 256);
@@ -221,8 +213,8 @@ mod tests {
             assert_eq!(space.sample(layout, thumb, 900), 256);
             assert_eq!(space.sample(layout, 0, 901), 0);
             assert_eq!(space.sample(layout, thumb, 1000), 0);
-            assert_eq!(space.sample(layout, thumb, 1400), missing);
-            assert_eq!(space.sample(layout, thumb | 1, 1500), missing | first);
+            assert_eq!(space.sample(layout, thumb, 1400), 128);
+            assert_eq!(space.sample(layout, thumb | 1, 1500), 128 | first);
             assert_eq!(space.sample(layout, 0, 1510), 0);
         }
     }
@@ -235,7 +227,13 @@ mod tests {
         };
         assert_eq!(profile.route(Layout::Left), Target::Bluetooth3);
         assert_eq!(profile.route(Layout::Right), Target::Prospector);
-        assert_eq!(solo_keys(Layout::Left, 255), 0x17f);
-        assert_eq!(solo_keys(Layout::Right, 255), 0x1bf);
+    }
+
+    #[test]
+    fn solo_rows_mirror_each_other() {
+        for (index, key) in [1, 2, 4, 64, 8, 16, 32, 256].into_iter().enumerate() {
+            assert_eq!(solo_keys(Layout::Right, 1 << index), key);
+            assert_eq!(solo_keys(Layout::Left, 1 << (index ^ 3)), key);
+        }
     }
 }
