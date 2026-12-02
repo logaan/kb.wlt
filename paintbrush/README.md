@@ -24,7 +24,7 @@ Solo rows are listed from left to right as viewed while typing.
 | Right | 1 · 2 · 3 · 7 | 4 · 5 · 6 · Space |
 | Left | 7 · 3 · 2 · 1 | Space · 6 · 5 · 4 |
 
-Tap Space for a space or hold it alone for 400 ms to use dot 8. For a Space chord, press another key before the hold threshold.
+Tap Space to type a space, or keep it pressed while adding dots to a chord. To type Enter, tap Space and dot 7 together (the two keys in the outer column).
 
 Board-specific code lives in `paintbrush/firmware/`. The active host runs the canonical [Wavelet Braille client](../clients/components/braille/braille.wlt). The current Paintbrush firmware still needs hardware validation.
 

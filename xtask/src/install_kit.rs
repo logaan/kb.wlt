@@ -137,7 +137,7 @@ fn paintbrush_map() -> String {
         ],
         4,
     );
-    out.push_str("\nTap Space for a space. Hold Space alone for 400 ms for dot 8.\n");
+    out.push_str("\nTap Space for a space. Tap Space and dot 7 together for Enter.\n");
     out
 }
 

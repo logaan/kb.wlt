@@ -61,43 +61,10 @@ impl Profile {
     }
 }
 
-fn solo_keys(layout: Layout, keys: u8) -> u16 {
+pub fn solo_keys(layout: Layout, keys: u8) -> u16 {
     match layout {
         Layout::Left => map_keys(keys, &[64, 4, 2, 1, 256, 32, 16, 8]),
         Layout::Right => map_keys(keys, &[1, 2, 4, 64, 8, 16, 32, 256]),
-    }
-}
-
-#[derive(Default)]
-pub enum SoloSpace {
-    #[default]
-    Idle,
-    Waiting(u32),
-    Space,
-    ExtraDot,
-}
-
-impl SoloSpace {
-    pub fn sample(&mut self, layout: Layout, raw: u8, now: u32) -> u16 {
-        const SPACE: u16 = 256;
-        let keys = solo_keys(layout, raw);
-        if keys & SPACE == 0 {
-            let tap = matches!(*self, Self::Waiting(_));
-            *self = Self::Idle;
-            return keys | if tap { SPACE } else { 0 };
-        }
-        match *self {
-            Self::Idle if keys == SPACE => *self = Self::Waiting(now),
-            Self::Idle => *self = Self::Space,
-            Self::Waiting(start) if now.wrapping_sub(start) >= 400 => *self = Self::ExtraDot,
-            Self::Waiting(_) if keys != SPACE => *self = Self::Space,
-            _ => {}
-        }
-        match self {
-            Self::Waiting(_) => 0,
-            Self::ExtraDot => (keys & !SPACE) | 128,
-            _ => keys,
-        }
     }
 }
 
@@ -202,20 +169,11 @@ mod tests {
     }
 
     #[test]
-    fn solo_space_taps_chords_and_reaches_the_eighth_key() {
-        for (layout, thumb, first) in [(Layout::Left, 16, 64), (Layout::Right, 128, 1)] {
-            let mut space = SoloSpace::default();
-            assert_eq!(space.sample(layout, thumb, 0), 0);
-            assert_eq!(space.sample(layout, 0, 200), 256);
-            assert_eq!(space.sample(layout, 0, 201), 0);
-            assert_eq!(space.sample(layout, thumb, 300), 0);
-            assert_eq!(space.sample(layout, thumb | 1, 301), 256 | first);
-            assert_eq!(space.sample(layout, thumb, 900), 256);
-            assert_eq!(space.sample(layout, 0, 901), 0);
-            assert_eq!(space.sample(layout, thumb, 1000), 0);
-            assert_eq!(space.sample(layout, thumb, 1400), 128);
-            assert_eq!(space.sample(layout, thumb | 1, 1500), 128 | first);
-            assert_eq!(space.sample(layout, 0, 1510), 0);
+    fn solo_outer_column_maps_to_space_and_dot_seven() {
+        for (layout, space, seven) in [(Layout::Left, 16, 1), (Layout::Right, 128, 8)] {
+            assert_eq!(solo_keys(layout, space), 256);
+            assert_eq!(solo_keys(layout, space | seven), 320);
+            assert_eq!(solo_keys(layout, 0), 0);
         }
     }
 

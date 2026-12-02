@@ -15,6 +15,8 @@
 
 ### Changed
 
+- Paintbrush Solo keeps Space active for the entire press. Space with dot 7 types Enter.
+
 - Paintbrush Solo places dots 1, 2, 3, 7 above dots 4, 5, 6 and Space on the right half and mirrors both rows on the left.
 
 - Paintbrush home screens show the Braille and mode menu shortcuts as physical key diagrams. Tap and release the mode chord to open it.

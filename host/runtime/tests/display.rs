@@ -946,7 +946,7 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
 
 #[test]
 fn portrait_menu_diagrams_match_the_physical_shortcuts() {
-    use kb_core::paintbrush::{Controls, Mode, Profile, SoloSpace};
+    use kb_core::paintbrush::{Controls, Mode, Profile, solo_keys};
     use kb_core::split::Layout;
 
     let mut guest = BrailleComponent::new(PAINTBRUSH_HALF).unwrap();
@@ -977,7 +977,7 @@ fn portrait_menu_diagrams_match_the_physical_shortcuts() {
                 mask
             };
             let keys = if mode == Mode::Solo {
-                SoloSpace::default().sample(layout, diagram(12, 64), 0)
+                solo_keys(layout, diagram(12, 64))
             } else {
                 Layout::Left.map(diagram(12, 64)) | Layout::Right.map(diagram(22, 64))
             };

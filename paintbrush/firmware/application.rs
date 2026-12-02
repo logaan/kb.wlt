@@ -10,7 +10,7 @@ use kb_component_runtime::{BrailleComponent, DisplayGuest};
 use kb_core::{
     host_target::{Target, TargetConnection},
     menu::BluetoothAction,
-    paintbrush::{Controls, Mode, Profile, SoloSpace},
+    paintbrush::{Controls, Mode, Profile, solo_keys},
     preferences::Settings,
     split::Layout,
     transport::InputGate,
@@ -119,7 +119,6 @@ pub(crate) async fn run(
     raw_keys: impl Fn() -> u8,
     peer: impl Fn() -> (u16, bool, u32),
 ) {
-    let mut space = SoloSpace::default();
     let mut controls = Controls::default();
     let mut app = Session::new(saved().1);
     app.set_viewport(32, 128);
@@ -157,7 +156,7 @@ pub(crate) async fn run(
         let remote_state = (connected, epoch);
         let peer_changed = previous_peer.replace(remote_state) != Some(remote_state);
         let held = match (selected.mode, layout) {
-            (Mode::Solo, _) => u16::from(raw),
+            (Mode::Solo, _) => solo_keys(layout, raw),
             (Mode::Duo, Layout::Left) => layout.map(raw) | if connected { remote } else { 0 },
             _ => 0,
         };
@@ -174,7 +173,6 @@ pub(crate) async fn run(
         );
         if input.cancel {
             preview.clear();
-            space = SoloSpace::default();
             app.cancel_for_link_change(held);
             if interrupted {
                 gate.acknowledge_generation(route::invalidate_pending_reports());
@@ -184,12 +182,7 @@ pub(crate) async fn run(
             continue;
         };
         if input.keys.is_some() {
-            let keys = if selected.mode == Mode::Solo {
-                space.sample(layout, raw, now)
-            } else {
-                held
-            };
-            let Ok(change) = app.update(keys, now, guest) else {
+            let Ok(change) = app.update(held, now, guest) else {
                 client.take();
                 route::invalidate_pending_reports();
                 continue;
