@@ -302,11 +302,9 @@ fn owning_pipeline_composes_optimized_components() {
     use kb_component_runtime::KeyboardPipeline;
     use kb_core::pipeline::PipelineState;
     let pipeline = KeyboardPipeline::new(&[
+        include_bytes!("../../../clients/components/generated/keyboard-composed/shift/keyboard.core.wasm"),
         include_bytes!(
-            "../../../clients/components/generated/keyboard-composed/stage0/keyboard.core.wasm"
-        ),
-        include_bytes!(
-            "../../../clients/components/generated/keyboard-composed/stage1/keyboard.core.wasm"
+            "../../../clients/components/generated/keyboard-composed/toucan-keymap/keyboard.core.wasm"
         ),
     ])
     .unwrap();

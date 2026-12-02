@@ -44,7 +44,7 @@ pub struct Artifacts {
 }
 
 pub fn compile(source: &Path, output_dir: &Path, contract: Contract) -> Result<Artifacts, String> {
-    compile_stage(source, output_dir, contract, false, false)
+    compile_component(source, output_dir, contract, false, false)
 }
 
 pub fn compile_firmware(
@@ -52,7 +52,7 @@ pub fn compile_firmware(
     output_dir: &Path,
     contract: Contract,
 ) -> Result<Artifacts, String> {
-    let artifacts = compile_stage(source, output_dir, contract, false, true)?;
+    let artifacts = compile_component(source, output_dir, contract, false, true)?;
     optimize(artifacts, contract, true)
 }
 
@@ -103,7 +103,7 @@ fn optimize(artifacts: Artifacts, contract: Contract, display: bool) -> Result<A
     Ok(artifacts)
 }
 
-fn compile_stage(
+fn compile_component(
     source: &Path,
     output_dir: &Path,
     contract: Contract,
@@ -163,7 +163,7 @@ fn compile_stage(
         return Err("Wavelet must produce exactly one component".into());
     }
     let component = std::fs::read(&paths[0]).map_err(|e| e.to_string())?;
-    let core = prepare_stage(&component, contract, imports, display)?;
+    let core = prepare_component(&component, contract, imports, display)?;
     std::fs::create_dir_all(output_dir).map_err(|e| e.to_string())?;
     let artifacts = Artifacts {
         component_path: output_dir.join(format!("{}.component.wasm", contract.name())),
@@ -175,10 +175,10 @@ fn compile_stage(
 }
 
 pub fn prepare(component: &[u8], contract: Contract) -> Result<Vec<u8>, String> {
-    prepare_stage(component, contract, false, false)
+    prepare_component(component, contract, false, false)
 }
 
-fn prepare_stage(
+fn prepare_component(
     component: &[u8],
     contract: Contract,
     imports: bool,
@@ -444,25 +444,23 @@ pub fn compile_chain(
     if sources.len() != 2 {
         return Err("embedded middleware chains require exactly two components".into());
     }
-    let mut stages = Vec::new();
-    for (index, source) in sources.iter().enumerate() {
-        let mut stage = compile_stage(
-            source,
-            &output_dir.join(format!("stage{index}")),
-            contract,
-            index + 1 < sources.len(),
-            false,
-        )?;
-        let renamed = output_dir.join(format!("stage{index}-{}.component.wasm", contract.name()));
-        std::fs::rename(&stage.component_path, &renamed).map_err(|e| e.to_string())?;
-        stage.component_path = renamed;
-        stages.push(stage);
+    let mut components = Vec::new();
+    for (source, (role, imports)) in sources
+        .iter()
+        .zip([("middleware", true), ("downstream", false)])
+    {
+        let mut artifacts =
+            compile_component(source, &output_dir.join(role), contract, imports, false)?;
+        let renamed = output_dir.join(format!("{role}-{}.component.wasm", contract.name()));
+        std::fs::rename(&artifacts.component_path, &renamed).map_err(|e| e.to_string())?;
+        artifacts.component_path = renamed;
+        components.push(artifacts);
     }
     let component_path = output_dir.join(format!("{}.component.wasm", contract.name()));
     let binary = std::env::var_os("WAVELET").unwrap_or_else(|| "wavelet".into());
     let output = Command::new(binary)
         .arg("compose")
-        .args(stages.iter().map(|stage| &stage.component_path))
+        .args(components.iter().map(|artifacts| &artifacts.component_path))
         .arg("-o")
         .arg(&component_path)
         .output()
@@ -488,6 +486,9 @@ pub fn compile_chain(
     }
     Ok(ChainArtifacts {
         component_path,
-        core_paths: stages.into_iter().map(|stage| stage.core_path).collect(),
+        core_paths: components
+            .into_iter()
+            .map(|artifacts| artifacts.core_path)
+            .collect(),
     })
 }

@@ -1,13 +1,75 @@
 #!/usr/bin/env bash
 set -euo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ ${1:-} == --wasm-only ]]; then
+
+usage() {
+  printf 'Usage: %s [--verbose | --quiet] [--wasm-only] [OUTPUT_DIR]\n' "$0"
+}
+
+wasm_only=false
+verbosity=default
+unset output_dir
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --wasm-only) wasm_only=true ;;
+    --verbose|--quiet)
+      if [[ $verbosity != default && $verbosity != "${1#--}" ]]; then
+        usage >&2
+        exit 2
+      fi
+      verbosity=${1#--}
+      ;;
+    --help|-h) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) usage >&2; exit 2 ;;
+    *)
+      if [[ ${output_dir+x} ]]; then
+        usage >&2
+        exit 2
+      fi
+      output_dir=$1
+      ;;
+  esac
   shift
-  exec "$script_dir/ci/build-wasm" "$@"
-fi
-if [[ $# -gt 1 || ${1:-} == -* ]]; then
-  printf 'Usage: %s [UF2_OUTPUT_DIR] or %s --wasm-only [WASM_OUTPUT_DIR]\n' "$0" "$0" >&2
+done
+if [[ $# -gt 1 || ( $# -eq 1 && ${output_dir+x} ) ]]; then
+  usage >&2
   exit 2
 fi
-"$script_dir/ci/build-wasm"
-exec "$script_dir/ci/build-uf2" "$@"
+output_dir=${1-${output_dir-}}
+
+build_log=$(mktemp)
+trap 'rm -f -- "$build_log"' EXIT
+
+status() {
+  if [[ $verbosity != quiet ]]; then
+    printf '%s\n' "$1" >&2
+  fi
+}
+
+run_build() {
+  if [[ $verbosity == verbose ]]; then
+    "$@"
+  elif "$@" 2>"$build_log"; then
+    return 0
+  else
+    local result=$?
+    cat "$build_log" >&2
+    return "$result"
+  fi
+}
+
+status 'Building WebAssembly components...'
+if $wasm_only; then
+  artifacts=$(run_build "$script_dir/ci/build-wasm" "$output_dir")
+else
+  artifacts=$(run_build "$script_dir/ci/build-wasm")
+  if [[ $verbosity == verbose ]]; then
+    printf '%s\n' "$artifacts" >&2
+  fi
+  status 'Building firmware images...'
+  artifacts=$(run_build "$script_dir/ci/build-uf2" "$output_dir")
+fi
+
+status 'Built files'
+printf '%s\n' "$artifacts"

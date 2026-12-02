@@ -25,6 +25,7 @@
 - Renamed the Paintbrush receiver image from `prospector-pair.uf2` to `paintbrush-prospector.uf2` to match the Toucan naming.
 - Exposed `build`, `test`, `flash`, `release`, and `clean` under `scripts/`. The build command regenerates Wasm before producing UF2s.
 - Removed the Space underline legend from Braille Help.
+- Build output uses component names for optimized Wasm fixtures and shows concise progress and a final file list. Use `--verbose` for detailed logs or `--quiet` for just the file list.
 
 ### Fixed
 

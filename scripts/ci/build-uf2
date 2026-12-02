@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+exec 3>&1 1>&2
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 output_dir=${1:-"$repo_dir/dist/release"}
 firmware_target_dir=${KB_FIRMWARE_TARGET_DIR:-"$repo_dir/firmware/nrf52840/target"}
@@ -43,3 +44,4 @@ find "$output_dir" -maxdepth 1 -type f -name '*.uf2' -delete
 cp "$staging"/*.uf2 "$output_dir/"
 mv -f "$staging/SHA256SUMS" "$output_dir/SHA256SUMS"
 "$xtask" verify-release "$output_dir"
+printf '%s\n' "$output_dir"/*.uf2 "$output_dir/SHA256SUMS" >&3

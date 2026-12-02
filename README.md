@@ -23,7 +23,7 @@ rustup target add thumbv7em-none-eabihf
 ./scripts/build
 ```
 
-The build regenerates Wasm and writes all six UF2 images to `dist/release/`. For a single board, run `cargo xtask targets` and `cargo xtask build TARGET` to write its image to `dist/`. Enter the board's UF2 bootloader and use the flash menu or pass both paths:
+The build regenerates Wasm and writes all six UF2 images to `dist/release/`. It shows progress and lists the final files. Use `./scripts/build --verbose` for detailed logs or `./scripts/build --quiet` for just the file list. For a single board, run `cargo xtask targets` and `cargo xtask build TARGET` to write its image to `dist/`. Enter the board's UF2 bootloader and use the flash menu or pass both paths:
 
 ```sh
 ./scripts/flash
