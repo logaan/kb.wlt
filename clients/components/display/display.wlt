@@ -544,4 +544,6 @@ Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: v
     If If If eq(shortcut 15) host-switch gt(shortcut 0) If eq(screen 2) true eq(screen 6) false
       display-result(shortcut 0 0)
     If eq(command 10) display-menu-open(screen selected)
+    If eq(cell 29) display-menu-move(screen selected 2 1 host-switch)
+    If eq(cell 15) display-menu-move(screen selected 1 1 host-switch)
       display-menu-move(screen selected command If eq(w 32) 1 display-menu-rows(screen w h host-switch) host-switch))]

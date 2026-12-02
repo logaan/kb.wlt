@@ -944,6 +944,26 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
     }
 }
 
+fn oled_diagram(scene: &[u8], x: u8, y: u8) -> u8 {
+    let mut mask = 0u8;
+    let commands = commands(scene);
+    assert!(
+        commands
+            .iter()
+            .any(|c| c[..9] == [2, x, 0, y, 0, 8, 0, 6, 0])
+    );
+    for c in commands {
+        if c[0] == 1
+            && c[5..9] == [1, 0, 1, 0]
+            && (x + 2..x + 6).contains(&c[1])
+            && (y + 2..y + 4).contains(&c[3])
+        {
+            mask |= 1 << ((c[3] - y - 2) * 4 + c[1] - x - 2);
+        }
+    }
+    mask
+}
+
 #[test]
 fn portrait_menu_diagrams_match_the_physical_shortcuts() {
     use kb_core::paintbrush::{Controls, Mode, Profile, solo_keys};
@@ -957,25 +977,7 @@ fn portrait_menu_diagrams_match_the_physical_shortcuts() {
                 .extend_from_slice(&[mode as u8, 0, layout as u8, 6, 3])
                 .unwrap();
             let scene = guest.render(32, 128, model.as_slice(), "").unwrap();
-            let diagram = |x: u8, y: u8| {
-                let mut mask = 0u8;
-                let commands = commands(scene.as_slice());
-                assert!(
-                    commands
-                        .iter()
-                        .any(|c| c[..9] == [2, x, 0, y, 0, 8, 0, 6, 0])
-                );
-                for c in commands {
-                    if c[0] == 1
-                        && c[5..9] == [1, 0, 1, 0]
-                        && (x + 2..x + 6).contains(&c[1])
-                        && (y + 2..y + 4).contains(&c[3])
-                    {
-                        mask |= 1 << ((c[3] - y - 2) * 4 + c[1] - x - 2);
-                    }
-                }
-                mask
-            };
+            let diagram = |x, y| oled_diagram(scene.as_slice(), x, y);
             let keys = if mode == Mode::Solo {
                 solo_keys(layout, diagram(12, 64))
             } else {
@@ -990,6 +992,37 @@ fn portrait_menu_diagrams_match_the_physical_shortcuts() {
             controls.sample(diagram(12, 74), &mut profile, layout);
             controls.sample(0, &mut profile, layout);
             assert_eq!(controls.screen(), 1);
+
+            let mut model = model.as_slice().to_vec();
+            model[0] = 6;
+            let scene = guest.render(32, 128, &model, "").unwrap();
+            let view = Viewport {
+                width: 32,
+                height: 128,
+                host_switch: true,
+            };
+            for (row, (label, expected_cell, destination)) in [
+                ("Prev", 15, (6, 0)),
+                ("Next", 29, (6, 2)),
+                ("Open", 273, (7, 0)),
+                ("Back", 259, (1, 0)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let y = 97 + 8 * row as u8;
+                let bytes = scene.as_slice();
+                assert!(labels(bytes).contains(&label));
+                let cell = if mode == Mode::Solo {
+                    solo_keys(layout, oled_diagram(bytes, 24, y))
+                } else {
+                    Layout::Left.map(oled_diagram(bytes, 16, y))
+                        | Layout::Right.map(oled_diagram(bytes, 24, y))
+                };
+                assert_eq!(cell, expected_cell);
+                let moved = guest.navigate(6, 1, cell, view).unwrap();
+                assert_eq!((moved as u8, (moved >> 8) as u16), destination);
+            }
         }
     }
 }

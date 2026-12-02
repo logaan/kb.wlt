@@ -56,7 +56,7 @@ In Trio, keep the Prospector on USB and power the halves from USB or batteries. 
 
 Tap Space and **⠟** together to open the Braille menu. The home screen shows the shortcut beside the three-line menu icon. Each bordered grid represents a half, with one lit pixel per pressed key. Duo and Trio show the left and right grids side by side. Release the dots to choose another chord while keeping Space held.
 
-In menus, Space+**⠁** goes to the previous item, Space+**⠈** goes to the next item, Space+**⠑** opens the selected item, and Space+**⠃** goes back. **⠓** opens Help. The active host handles menu chords. Release all keys before resuming typing. Settings and bindings save asynchronously. Bluetooth reconnection and pairing reset are available in Configuration.
+Menu pages show Prev, Next, Open or Save, and Back beside diagrams of the keys to tap for each available action. In menu lists, the underlined P and N mean you can tap the Braille letters P and N to move to the previous and next items. In menus, Space+**⠁** goes to the previous item, Space+**⠈** goes to the next item, Space+**⠑** opens the selected item, and Space+**⠃** goes back. **⠓** opens Help. The active host handles menu chords. Release all keys before resuming typing. Settings and bindings save asynchronously. Bluetooth reconnection and pairing reset are available in Configuration.
 
 The Prospector uses the shared landscape ST7789 driver and LVGL renderer. On a touch-wired Prospector, tap to open the menu or selected item, swipe to navigate, and hold to go back. Touch can enter the local UF2 bootloader through **Main Menu → Debug → UF2 Bootloader** while the halves are disconnected. Touch still needs hardware validation. [Prospector wiring](../firmware/README.md)
 

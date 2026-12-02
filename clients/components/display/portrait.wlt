@@ -57,6 +57,26 @@ Def oled-menu-hints Fn {frame: display-frame mode: u8 side: u8}
        frame: display-line(display-line(frame 2 77 3 77 1 1) 7 77 8 77 1 1)}
     oled-keys(frame 12 74 If solo If eq(side 1) The u8 112 The u8 224 The u8 96)
 
+Def oled-navigation Fn {frame: display-frame screen: u8 mode: u8 side: u8 count: s64}
+  Let {browse: If gt(count 1) true If eq(screen 4) true If eq(screen 5) true eq(screen 13)
+       open: If gt(count 0) true If eq(screen 4) true If eq(screen 9) true eq(screen 12)
+       frame: display-line(frame 0 94 31 94 1 1)}
+    fold(Fn {acc: display-frame row: s64}
+      Let {label: get(The list(string) ["Prev" "Next" If eq(screen 12) "Save" "Open" "Back"] row)
+           y: add(97 mul(row 8))}
+        If Match row [(0 browse) (1 browse) (2 open) (_ true)]
+          Let {letter: If gt(count 1) lt(row 2) false
+               acc: display-text(acc 0 y 1 0 label)
+               acc: If letter display-line(acc 0 add(y 6) 2 add(y 6) 1 1) acc}
+            If eq(mode 1)
+              oled-keys(acc 24 y If eq(side 1)
+                If letter get(The list(u8) [142 202] row) get(The list(u8) [24 144 88 28] row)
+                If letter get(The list(u8) [23 53] row) get(The list(u8) [129 144 161 131] row))
+              oled-keys(oled-keys(acc 16 y If letter get(The list(u8) [14 10] row) get(The list(u8) [136 128 136 140] row))
+                24 y If letter get(The list(u8) [1 3] row) get(The list(u8) [0 1 2 0] row))
+          acc
+      frame range(0 4))
+
 Def oled-home Fn {model: list(u8) mode: u8 target: u8 connection: u8 side: u8}
   Let {frame: oled-heading(str-cat(oled-mode(mode) If eq(side 1) " L" " R"))
        frame: display-text(frame 0 18 1 1 oled-target(target mode))
@@ -87,6 +107,10 @@ Def oled-typing Fn {model: list(u8) detail: string}
        cells: map(Fn {i: s64} display-get-wide(model add(15 mul(2 i))) range(0 count))}
     oled-cells(frame 94 cells)
 
+Def oled-page-heading Fn {title: string hint: string}
+  Let {frame: display-text(oled-heading(title) 0 15 1 0 hint)}
+    display-line(display-line(frame 0 21 2 21 1 1) 8 21 10 21 1 1)
+
 Def oled-reference Fn {model: list(u8) selected: s64 help: bool}
   Let {section: min(div(selected 256) sub(display-section-count 1))
        index: min(rem(selected 256) sub(display-section-length(section) 1))
@@ -95,13 +119,13 @@ Def oled-reference Fn {model: list(u8) selected: s64 help: bool}
          (_ display-navigation-entry(min(7 selected)))]
          display-reference-entry(section index display-bit(display-get(model 7 0) 8))
        title: If help "Help" "Ref."
-       frame: oled-heading(title)
-       frame: If help frame oled-lines(frame 18 display-section-title(section false) 2)}
+       frame: oled-page-heading(title If help "P/N page" "P/N sect")
+       frame: If help frame oled-lines(frame 24 display-section-title(section false) 2)}
     Match entry [({label: label cells: cells mnemonic: mnemonic}
-      Let {frame: oled-lines(frame 38 label 4)
-           frame: If eq(len(cells) 1) display-dots(frame 9 75 14 28 get(cells 0))
-             oled-cells(frame 75 cells)}
-        oled-lines(frame 108 mnemonic 2))]
+      Let {frame: oled-lines(frame 40 label 3)
+           frame: If eq(len(cells) 1) display-dots(frame 10 63 12 23 get(cells 0))
+             oled-cells(frame 63 cells)}
+        oled-lines(frame 87 mnemonic 1))]
 
 Def oled-shortcut Fn {shortcut: u8 mode: u8 target: u8}
   Let {host: eq(shortcut 2)
@@ -133,22 +157,23 @@ Def oled-menu Fn {screen: u8 model: list(u8) selected: s64 detail: string}
        frame: If gt(count 0)
          display-text(frame 0 18 1 0 str-cat(to-string(add(1 selected)) "/" to-string(count))) frame
        frame: oled-lines(frame 32 label 6)
+       notice: If eq(screen 14) Match display-get(model 17 0) [
+         (1 "Select a device") (2 "Offline") (3 "UF2 sent") (4 "Partial") (5 "Failed") (_ "")]
+         display-notice(display-get(model 11 0))
        frame: If If eq(screen 11) true eq(screen 8)
          Let {offset: add(15 mul(2 min(to-s64(display-get(model 10 0)) 7)))
               cells: map(Fn {i: s64} display-get-wide(model add(add(offset 1) mul(2 i)))
                 range(0 min(4 to-s64(display-get(model offset 0)))))}
            oled-cells(frame 53 cells) frame
-       frame: If eq(screen 9)
+       frame: If gt(len(notice) 0) oled-lines(frame 69 notice 3)
+         If eq(screen 9)
          oled-lines(frame 60 display-target-label(display-get(model 15 255)) 2)
-         If eq(screen 8) oled-lines(frame 72 detail 3)
+         If eq(screen 8) oled-lines(frame 69 detail 3)
          If eq(screen 14) If eq(selected 3) frame
            oled-lines(frame 72 If display-bit(display-get(model 16 0) get(The list(s64) [1 2 4] min(2 selected))) "Selected"
              If display-bit(display-get(model 15 0) get(The list(s64) [1 2 4] min(2 selected))) "Ready" "Offline" 1)
          frame}
-    Let {notice: If eq(screen 14) Match display-get(model 17 0) [
-           (1 "Select a device") (2 "Offline") (3 "UF2 sent") (4 "Partial") (5 "Failed") (_ "")]
-           display-notice(display-get(model 11 0))}
-      oled-lines(frame 100 notice 3)
+    frame
 
 Def oled-render Fn {screen: u8 model: list(u8) selected: s64 detail: string}
   Let {base: max(0 sub(len(model) 5))
@@ -156,15 +181,17 @@ Def oled-render Fn {screen: u8 model: list(u8) selected: s64 detail: string}
        side: display-get(model add(base 2) 1)
        target: display-get(model add(base 3) 0) connection: display-get(model add(base 4) 0)}
     If gt(shortcut 0) oled-shortcut(shortcut mode target)
-      Match screen [
+      Let {frame: Match screen [
         (0 oled-home(model mode target connection side))
         (16 oled-home(model mode target connection side))
         (1 oled-typing(model detail))
         (4 oled-reference(model selected false))
         (5 oled-reference(model selected false))
-        (13 If ge(selected display-host-help-index) oled-lines(oled-heading("Host") 20 "Tap the gear chord for Mode. 4 opens Host. 1-5 BT. 6 USB." 12)
+        (13 If ge(selected display-host-help-index) oled-lines(oled-page-heading("Host" "P/N page") 26 "Gear: Mode. 4: Host. 1-5: BT. 6: USB." 8)
           oled-reference(model selected true))
-        (_ oled-menu(screen model selected detail))]
+        (_ oled-menu(screen model selected detail))]}
+        If If lt(screen 2) true eq(screen 16) frame
+          oled-navigation(frame screen mode side display-menu-count(screen display-bit(display-get(model 7 0) 32)))
 
 Export {iface: "kb:firmware/display@0.1.0"
         name: render

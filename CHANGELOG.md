@@ -4,6 +4,8 @@
 
 ### Added
 
+- Paintbrush Braille menus show the available navigation actions beside diagrams of the keys to tap.
+
 - Paintbrush halves have portrait OLEDs and a local selector for Solo, Duo and Prospector Trio. Solo and Duo can type over USB or one of five Bluetooth host slots.
 
 - The Toucan Braille menu selects Prospector, one of five saved Bluetooth hosts, or direct USB through the left half. Both displays show the selected target and its connection state.
