@@ -15,6 +15,8 @@
 
 ### Changed
 
+- The flash picker shows each UF2 file’s local modification date and time.
+
 - The flash helper offers fuzzy-searchable firmware and bootloader tables using fzf and waits for confirmation even when only one bootloader is mounted.
 - Toucan and Paintbrush half images and build targets now use `left` and `right`, such as `toucan-left.uf2` and `paintbrush-right.uf2`.
 

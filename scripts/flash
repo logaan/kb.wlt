@@ -22,6 +22,7 @@ volume=${2:-}
 if [[ -z "$image" ]]; then
   script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
   dist="${script_dir%/*}/dist"
+  firmware_columns='%-9s  %-11s  %-11s  %-19s  %s'
   images=()
   rows=()
   for candidate in "$dist"/release/*.uf2 "$script_dir"/*.uf2 "$dist"/*.uf2; do
@@ -41,14 +42,15 @@ if [[ -z "$image" ]]; then
         ;;
       *) keyboard=-; board=- ;;
     esac
-    rows+=("$(printf '%s\t%-9s  %-11s  %-11s  %s' "${#images[@]}" "$source" "$keyboard" "$board" "$file")")
+    modified=$(date -r "$candidate" '+%Y-%m-%d %H:%M:%S')
+    rows+=("$(printf "%s\t$firmware_columns" "${#images[@]}" "$source" "$keyboard" "$board" "$modified" "$file")")
     images+=("$candidate")
   done
   if [[ ${#images[@]} -eq 0 ]]; then
     printf 'No firmware images found. Build the firmware or pass a UF2 path.\n' >&2
     exit 1
   fi
-  index=$(choose 'Firmware' "$(printf '%-9s  %-11s  %-11s  %s' Source Keyboard Board Image)")
+  index=$(choose 'Firmware' "$(printf "$firmware_columns" Source Keyboard Board 'Modified (local)' Image)")
   image=${images[index]}
 fi
 
