@@ -525,10 +525,15 @@ Def display-menu Fn {screen: u8 w: s64 h: s64 model: list(u8) selected: s64 deta
                  display-line-text(frame w div(end 2) end div(mul(end 3) 4)
                    detail display-text-width(detail w 0)))
          (_ display-menu-list(frame screen w h selected flags))]
-       notice: display-notice(display-get(model 11 0))
+       notice-id: display-get(model 11 0)
+       notice: If If eq(screen 7) eq(notice-id 10) false
+         If eq(selected 2) "Clear queued" "Retry queued"
+         display-notice(notice-id)
+       settings-notice: If eq(screen 7) gt(len(notice) 0) false
+       notice-y: sub(h If settings-notice bar mul(2 bar))
        frame: If eq(len(notice) 0) frame
-         display-text(display-box(frame 1 0 sub(h mul(2 bar)) w bar 0 0) 8 sub(h mul(2 bar)) 4 3 notice)}
-    If eq(screen 17) frame display-bar(frame w h screen)
+         display-text(display-box(frame 1 0 notice-y w bar 0 0) 8 notice-y 4 3 notice)}
+    If settings-notice frame If eq(screen 17) frame display-bar(frame w h screen)
 
 Def display-touch-help Fn {w: s64 h: s64}
   Let {frame: display-heading(display-empty w "Touch Help")

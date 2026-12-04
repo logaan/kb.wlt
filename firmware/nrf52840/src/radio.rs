@@ -118,7 +118,7 @@ pub(crate) fn radio(
     let mut boot = [0; 4];
     rng.blocking_fill_bytes(&mut boot);
     static MEMORY: StaticCell<sdc::Mem<16384>> = StaticCell::new();
-    let mut builder = sdc::Builder::new().unwrap();
+    let mut builder = sdc::Builder::new().unwrap().support_le_privacy();
     if central_count != 0 {
         builder = builder.support_scan().support_central();
     }

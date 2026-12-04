@@ -148,6 +148,7 @@ pub struct Session {
     screen: u8,
     selected: u16,
     help_return: (u8, u16),
+    target_from_settings: bool,
     viewport: (u16, u16),
     host_switch: bool,
     host_target: Target,
@@ -173,6 +174,7 @@ impl Session {
             screen: 1,
             selected: 0,
             help_return: (1, 0),
+            target_from_settings: false,
             viewport: (280, 240),
             host_switch: false,
             host_target: Target::default(),
@@ -438,12 +440,23 @@ impl Session {
         let action = (packed >> 24) as u8;
         self.screen = packed as u8;
         self.selected = (packed >> 8) as u16;
+        if previous != (self.screen, self.selected) {
+            self.menu.notice = Notice::None;
+        }
+        if previous.0 == HOST_TARGET_SCREEN
+            && self.screen == 6
+            && action == 2
+            && self.target_from_settings
+        {
+            (self.screen, self.selected) = (7, 3);
+        }
         if self.standalone_receiver_menu && matches!(self.screen, 2 | 6) {
             self.screen = STANDALONE_RECEIVER_MENU;
             self.selected = self.selected.min(1);
         }
         if self.screen == HOST_TARGET_SCREEN && previous.0 != HOST_TARGET_SCREEN && previous.0 != 13
         {
+            self.target_from_settings = previous.0 == 7;
             self.selected = u16::from(self.host_target as u8).min(u16::from(Target::Usb as u8));
         }
         if previous.0 == HOST_TARGET_SCREEN && self.screen == HOST_FEEDBACK_SCREEN {

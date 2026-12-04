@@ -30,7 +30,7 @@ A change confined to the conventional keymap runs on the left half. For a one-of
 
 Fresh installs use Prospector USB. Connect the Prospector to the computer with a data cable, then power both halves. The right half pairs with the left and the left pairs with Prospector automatically. The computer sees **kb.wlt Toucan Receiver** over USB.
 
-To change hosts, open the Braille menu and chord **t** for **Target**. Move to **Prospector**, **BT 1–5**, or **USB**, then open the selected item. The left half saves the choice. Existing direct Bluetooth pairings carry over to BT 1. Both displays show the selected host and its connection state while Prospector is linked.
+To change hosts, open the Braille menu and chord **t** for **Target**. **Settings → Target** opens the same picker. Reconnect restarts the radio on the selected target. Clear bonds erases the left half’s saved pairings and keeps the target selection. Move to **Prospector**, **BT 1–5**, or **USB**, then open the selected item. The left half saves the choice. Existing direct Bluetooth pairings carry over to BT 1. Both displays show the selected host and its connection state while Prospector is linked.
 
 - **Prospector** sends keystrokes to **kb.wlt Toucan Receiver** over the Prospector USB cable.
 - **BT 1–5** each remember one computer. Select an empty slot and pair **kb.wlt Toucan** in the computer’s Bluetooth settings. The two halves can work with Prospector powered off. If another paired computer keeps trying to reconnect while you pair a new slot, temporarily turn off Bluetooth on that computer.

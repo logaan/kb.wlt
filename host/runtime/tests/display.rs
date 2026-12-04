@@ -503,6 +503,40 @@ fn toucan_selects_every_target_by_chord_with_the_relay_offline() {
 }
 
 #[test]
+fn toucan_settings_keeps_the_host_picker_visible_after_radio_actions() {
+    use kb_core::menu::BluetoothAction;
+    let mut guest = KeyboardComponent::new(TOUCAN).unwrap();
+    let mut session = Session::new(Settings::default());
+    session.enable_host_switch();
+    session.set_host_target(Target::Bluetooth2);
+    session.set_viewport(144, 168);
+    tap(&mut session, &mut guest, LEADER);
+    tap(&mut session, &mut guest, 9);
+    for (action, notice) in [
+        (BluetoothAction::Reconnect, "Retry queued"),
+        (BluetoothAction::ClearBonds, "Clear queued"),
+    ] {
+        tap(&mut session, &mut guest, SPACE | 8);
+        assert_eq!(
+            tap(&mut session, &mut guest, SPACE | 64).bluetooth,
+            Some(action)
+        );
+        let model = session.model(Links::default());
+        let scene = guest.render(144, 168, model.bytes.as_slice(), "").unwrap();
+        let text = labels(scene.as_slice());
+        assert!(text.contains(&"(T)arget") && text.contains(&notice));
+    }
+    tap(&mut session, &mut guest, SPACE | 8);
+    assert_eq!(tap(&mut session, &mut guest, SPACE | 64).bluetooth, None);
+    assert_eq!(screen(&session), (15, 2));
+    assert_eq!(session.model(Links::default()).bytes.as_slice()[11], 0);
+    tap(&mut session, &mut guest, SPACE | 3);
+    assert_eq!(screen(&session), (7, 3));
+    tap(&mut session, &mut guest, 30);
+    assert_eq!(screen(&session), (15, 2));
+}
+
+#[test]
 fn toucan_help_teaches_the_on_keyboard_host_picker() {
     let mut guest = KeyboardComponent::new(TOUCAN).unwrap();
     let mut session = Session::new(Settings::default());

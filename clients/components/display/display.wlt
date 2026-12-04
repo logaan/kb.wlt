@@ -312,7 +312,7 @@ Def display-reference-page Fn {section: s64 w: s64 h: s64}
 
 Def display-menu-count Fn {screen: u8 host-switch: bool}
   Match screen [(2 If host-switch 5 4) (3 display-section-count) (6 If host-switch 5 4)
-    (7 3) (8 12) (10 6) (14 4) (15 7) (17 3) (_ 0)]
+    (7 If host-switch 4 3) (8 12) (10 6) (14 4) (15 7) (17 3) (_ 0)]
 
 Def display-menu-title Fn {screen: u8 w: s64}
   Match screen [
@@ -337,6 +337,7 @@ Def display-menu-label Fn {screen: u8 index: s64 ueb: bool wide: bool}
       (0 If ueb "UEB Grade 1" "Computer 8")
       (1 "Reconnect")
       (2 If wide "Clear pairings" "Clear bonds")
+      (3 "(T)arget")
       (_ "")])
     (8 str-cat("Slot " to-string(add(index 1))))
     (10 Match index [
@@ -381,7 +382,7 @@ Def display-notice Fn {notice: u8}
     (7 "Trigger is in use")
     (8 "Reserved chord")
     (9 "Empty slot")
-    (10 "Radio requested")
+    (10 "Queued")
     (_ "")]
 
 Def display-help-rows The s64 4
@@ -423,7 +424,7 @@ Def display-menu-open Fn {screen: u8 selected: u16}
     (2 display-result(get(The list(u8) [3 7 8 9 15] min(selected 4)) 0 0))
     (3 display-result(4 to-u16(mul(min(to-s64(selected) sub(display-section-count 1)) 256)) 0))
     (6 display-result(get(The list(u8) [3 7 8 9 15] min(selected 4)) 0 0))
-    (7 display-result(screen selected 1))
+    (7 If eq(selected 3) display-result(15 0 0) display-result(screen selected 1))
     (8 display-result(10 selected 1))
     (9 display-result(14 0 0))
     (10 display-result(screen selected 1))
@@ -544,6 +545,7 @@ Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: v
       If If eq(command 10) If eq(screen 12) true eq(cell 0) false
         display-menu-open(screen selected)
         display-result(screen selected If eq(cell 0) 0 3)
+    If If eq(screen 7) If host-switch eq(cell 30) false false display-result(15 0 0)
     If If If eq(shortcut 15) host-switch gt(shortcut 0) If eq(screen 2) true eq(screen 6) false
       display-result(shortcut 0 0)
     If eq(command 10) display-menu-open(screen selected)
