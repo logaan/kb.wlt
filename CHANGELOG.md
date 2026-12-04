@@ -17,6 +17,8 @@
 
 ### Changed
 
+- The Toucan left home screen shows the menu chord in a single-line black footer beneath the connection and battery indicators.
+
 - Paintbrush Solo keeps Space active for the entire press. Space with dot 7 types Enter.
 
 - Paintbrush Solo places dots 1, 2, 3, 7 above dots 4, 5, 6 and Space on the right half and mirrors both rows on the left.

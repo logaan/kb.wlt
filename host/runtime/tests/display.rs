@@ -190,18 +190,14 @@ fn both_production_clients_render_host_status_independently_of_batteries() {
             assert_eq!(
                 labels(scene.as_slice()),
                 if width == 144 {
-                    &[
-                        "Prospector",
-                        "Connected",
-                        "Menu: tap outer",
-                        "then Sp+SDFCV",
-                        "85%",
-                        "Offline",
-                    ][..]
+                    &["Prospector", "Connected", "85%", "Offline", "Space+q or"][..]
                 } else {
                     &["Prospector", "Connected", "85%", "Offline"][..]
                 }
             );
+            if width == 144 {
+                assert_eq!(masks(scene.as_slice()), [(31, true)]);
+            }
             let scene = commands(scene.as_slice());
             assert!(
                 scene
@@ -230,11 +226,10 @@ fn both_production_clients_render_host_status_independently_of_batteries() {
                     let scene = guest
                         .render(width, height, model.bytes.as_slice(), "")
                         .unwrap();
-                    let mut expected = vec![name, status];
+                    let mut expected = vec![name, status, "85%", "Offline"];
                     if width == 144 {
-                        expected.extend(["Menu: tap outer", "then Sp+SDFCV"]);
+                        expected.push("Space+q or");
                     }
-                    expected.extend(["85%", "Offline"]);
                     assert_eq!(labels(scene.as_slice()), expected);
                 }
             }

@@ -28,15 +28,18 @@ Def display-dot-mask Fn {cell: s64}
        row-four: mul(rem(div(cell 64) 4) 64)}
     to-u8(add(add(row-one row-two) add(row-three row-four)))
 
-Def display-dot-grid Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16 extra-gap: bool}
+Def display-colored-dot-grid Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16 extra-gap: bool color: u8}
   Let {bits: to-s64(cell)
-       style: If eq(rem(div(bits 256) 2) 1) 132 3}
+       style: add(to-s64(color) If eq(rem(div(bits 256) 2) 1) 128 0)}
     Match frame [({commands: commands labels: labels}
       {commands: push(commands {opcode: 4 x: to-u16(x) y: to-u16(y)
                                 w: to-u16(w) h: to-u16(h)
                                 first: display-dot-mask(bits)
                                 second: to-u8(add(style If extra-gap 64 0)) third: 66})
        labels: labels})]
+
+Def display-dot-grid Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16 extra-gap: bool}
+  display-colored-dot-grid(frame x y w h cell extra-gap If ge(cell 256) The u8 4 The u8 3)
 
 Def display-dots Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16}
   display-dot-grid(frame x y w h cell false)

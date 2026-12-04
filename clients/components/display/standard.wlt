@@ -181,6 +181,16 @@ Def display-home-signal Fn {frame: display-frame mid: s64 y: s64 connected: bool
          frame: display-line(frame left top right bottom 6 3)}
       display-line(frame right top left bottom 6 3)
 
+Def display-home-menu-hint Fn {frame: display-frame w: s64 h: s64}
+  Let {bar-h: display-footer-h(w)
+       y: sub(h bar-h)
+       frame: display-box(frame 1 0 y w bar-h 1 0)
+       frame: fold(Fn {acc: display-frame offset: s64}
+         display-box(acc 1 2 add(y offset) 10 2 0 0)
+         frame The list(s64) [6 11 16])
+       frame: display-text(frame 15 y 0 0 "Space+q or")}
+    display-colored-dot-grid(frame sub(w 12) add(y 2) 10 20 287 false 0)
+
 Def display-home Fn {w: s64 h: s64 model: list(u8)}
   Let {flags: display-get(model 7 0)
        wide: display-wide(w)
@@ -188,19 +198,18 @@ Def display-home Fn {w: s64 h: s64 model: list(u8)}
        target: display-target-label(selection)
        connection: display-get(model 16 0)
        status: Match connection [(1 "Offline") (2 "Connecting") (3 "Connected") (_ "Unknown")]
-       battery-y: sub(h If wide 86 56)
+       battery-y: sub(h If wide 86 81)
        mid: div(w 2)
        left: If wide add(div(w 5) 4) div(w 4)
        right: sub(w left)
        frame: If gt(selection 6)
-         display-centered(display-empty 0 w If wide 37 27 1 0 If wide "Awaiting Toucan" "No target" w)
-         Let {frame: display-centered(display-empty 0 w If wide 20 12 1 1 target w)}
-           display-centered(frame 0 w If wide 62 38 1 0 status w)
-       frame: If wide display-home-signal(frame mid 95 eq(connection 3))
-         Let {frame: display-centered(frame 0 w 60 1 0 "Menu: tap outer" w)}
-           display-centered(frame 0 w 83 1 0 "then Sp+SDFCV" w)
-       frame: display-home-battery(frame left battery-y w display-get(model 8 255) display-bit(flags 1))}
-    display-home-battery(frame right battery-y w display-get(model 9 255) display-bit(flags 2))
+         display-centered(display-empty 0 w If wide 37 14 1 0 If wide "Awaiting Toucan" "No target" w)
+         Let {frame: display-centered(display-empty 0 w If wide 20 2 1 1 target w)}
+           display-centered(frame 0 w If wide 62 27 1 0 status w)
+       frame: display-home-signal(frame mid If wide 95 53 eq(connection 3))
+       frame: display-home-battery(frame left battery-y w display-get(model 8 255) display-bit(flags 1))
+       frame: display-home-battery(frame right battery-y w display-get(model 9 255) display-bit(flags 2))}
+    If wide frame display-home-menu-hint(frame w h)
 
 Def display-wrap Fn {text: string maximum: s64 viewport: s64}
   Let {font: display-font-size(viewport 0)
