@@ -1,6 +1,8 @@
 use core::sync::atomic::{AtomicU8, Ordering};
 use embassy_nrf::{
-    Peri, peripherals,
+    Peri,
+    interrupt::{InterruptExt, Priority},
+    peripherals,
     saadc::{self, ChannelConfig, Saadc},
 };
 use embassy_time::Timer;
@@ -21,9 +23,12 @@ pub async fn monitor(
     numerator: u32,
     denominator: u32,
 ) {
+    embassy_nrf::interrupt::SAADC.set_priority(Priority::P3);
     input.time = saadc::Time::_40US;
     let mut adc = Saadc::new(adc, Irqs, Default::default(), [input]);
     adc.calibrate().await;
+    Timer::after_millis(10).await;
+    adc.sample(&mut [0]).await;
     loop {
         let mut total = 0;
         for _ in 0..8 {

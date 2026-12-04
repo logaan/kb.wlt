@@ -196,7 +196,9 @@ Def display-home Fn {w: s64 h: s64 model: list(u8)}
          display-centered(display-empty 0 w If wide 37 27 1 0 If wide "Awaiting Toucan" "No target" w)
          Let {frame: display-centered(display-empty 0 w If wide 20 12 1 1 target w)}
            display-centered(frame 0 w If wide 62 38 1 0 status w)
-       frame: display-home-signal(frame mid If wide 95 67 eq(connection 3))
+       frame: If wide display-home-signal(frame mid 95 eq(connection 3))
+         Let {frame: display-centered(frame 0 w 60 1 0 "Menu: tap outer" w)}
+           display-centered(frame 0 w 83 1 0 "then Sp+SDFCV" w)
        frame: display-home-battery(frame left battery-y w display-get(model 8 255) display-bit(flags 1))}
     display-home-battery(frame right battery-y w display-get(model 9 255) display-bit(flags 2))
 

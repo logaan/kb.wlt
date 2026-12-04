@@ -4,7 +4,7 @@ use super::{
 };
 use crate::radio::{Bonds, Host};
 use core::sync::atomic::Ordering;
-use embassy_futures::select::{Either, Either3, select, select3};
+use embassy_futures::select::{Either3, select, select3};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use kb_core::matrix_link::{Receiver, Side, Snapshot, joined_matrix};
@@ -162,70 +162,59 @@ async fn receive_snapshots(
         else {
             return;
         };
-        let bootloader = with_timeout(
-            Duration::from_secs(1),
-            client.characteristic_by_uuid::<u8>(service, &BOOTLOADER_UUID),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok);
-        let boot_session = BOOTLOADER.session();
-        let mut opens = true;
-        let mut check_bootloader_at = bootloader.as_ref().map(|_| Instant::now());
-        loop {
-            let notification = match select(
-                boot_session.next(),
-                with_timeout(Duration::from_secs(1), listener.next()),
+        let snapshots = async {
+            let mut opens = true;
+            while let Ok(notification) = with_timeout(Duration::from_secs(1), listener.next()).await
+            {
+                let Ok(snapshot) = Snapshot::decode(notification.as_ref()) else {
+                    continue;
+                };
+                if snapshot.side != Side::Right {
+                    break;
+                }
+                opens = EVENTS
+                    .try_send(LinkEvent::Snapshot {
+                        snapshot,
+                        received_at: Instant::now().as_millis() as u32,
+                        opens,
+                    })
+                    .is_err();
+            }
+        };
+        let controls = async {
+            let Ok(Ok(characteristic)) = with_timeout(
+                Duration::from_secs(1),
+                client.characteristic_by_uuid::<u8>(service, &BOOTLOADER_UUID),
             )
             .await
-            {
-                Either::First(request) => {
-                    let Some(characteristic) = bootloader.as_ref() else {
-                        boot_session.finish(request, false);
-                        continue;
-                    };
-                    if !boot_session
-                        .send(request, client.write_characteristic(characteristic, &[1]))
-                        .await
-                    {
-                        break;
-                    }
-                    continue;
-                }
-                Either::Second(Ok(notification)) => notification,
-                Either::Second(Err(_)) => break,
+            else {
+                return;
             };
-            let Ok(snapshot) = Snapshot::decode(notification.as_ref()) else {
-                continue;
-            };
-            if snapshot.side != Side::Right {
-                break;
-            }
-            opens = EVENTS
-                .try_send(LinkEvent::Snapshot {
-                    snapshot,
-                    received_at: Instant::now().as_millis() as u32,
-                    opens,
-                })
-                .is_err();
-            if check_bootloader_at.is_some_and(|at| Instant::now() >= at) {
-                if let Some(characteristic) = bootloader.as_ref() {
-                    let mut ready = [0];
-                    let reply = with_timeout(
-                        Duration::from_millis(750),
-                        client.read_characteristic(characteristic, &mut ready),
-                    )
-                    .await;
-                    if reply.is_err() {
-                        break;
-                    }
-                    let enabled = matches!(reply, Ok(Ok(1))) && ready == [1];
-                    boot_session.set_ready(enabled);
-                    check_bootloader_at =
-                        (!enabled).then(|| Instant::now() + Duration::from_millis(350));
+            let session = BOOTLOADER.session();
+            loop {
+                let mut ready = [0];
+                match with_timeout(
+                    Duration::from_millis(750),
+                    client.read_characteristic(&characteristic, &mut ready),
+                )
+                .await
+                {
+                    Ok(Ok(1)) if ready == [1] => break,
+                    Ok(Ok(_)) => Timer::after_millis(350).await,
+                    _ => return,
                 }
             }
-        }
+            session.set_ready(true);
+            let request = session.next().await;
+            session
+                .send(request, client.write_characteristic(&characteristic, &[1]))
+                .await;
+        };
+        let _ = select(snapshots, async {
+            controls.await;
+            core::future::pending::<()>().await;
+        })
+        .await;
     };
     let events = async {
         loop {

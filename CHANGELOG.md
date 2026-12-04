@@ -46,6 +46,8 @@
 
 ### Fixed
 
+- Toucan prioritizes keyboard discovery while waiting for a Bluetooth host. Switching Bluetooth slots reuses the HID service, and right-half key updates continue during bootloader status checks. The left display shows the menu chord and battery estimates use the XIAO Plus divider.
+
 - Paintbrush half images fit the stock nice!nano v2 S140 v6 bootloader. Builds and releases enforce the size limit, and the flash helper checks the mounted board’s range before writing.
 
 - Braille chords forget keys released for 50 ms or more, so you can correct an extra key while holding the intended chord.

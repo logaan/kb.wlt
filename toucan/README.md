@@ -49,7 +49,7 @@ Pressing the same dot on both halves counts as one dot, held until both keys are
 
 Chord keys together and release to type. Keys released less than 50 ms before the final release still count toward the chord. To correct an extra key, release it while holding the intended chord for at least 50 ms. Hold **F** to preview **a** before releasing it. The display previews the active Computer 8 or UEB Grade 1 result, including saved bindings. Buffered cells appear oldest first.
 
-Chord **⠟̲** to open the Braille menu. An underlined cell includes Space. Keep Space held and release the other keys between menu chords. **⠁̲** goes to the previous item, **⠈̲** goes to the next item, **⠑̲** opens the selected item, and **⠃̲** goes back. **(H)elp (⠓)** opens Help. Reference, Configuration, Bindings, and Target are available with any selected host.
+To open the menu using only the left half, tap and release the outer thumb to enter Braille. Then hold the inner thumb (Space), press **S D F C V** together, and release the letter keys. This is the **⠟̲** menu chord. An underlined cell includes Space. Keep Space held and release the other keys between menu chords. **⠁̲** goes to the previous item, **⠈̲** goes to the next item, **⠑̲** opens the selected item, and **⠃̲** goes back. **(H)elp (⠓)** opens Help. Reference, Configuration, Bindings, and Target are available with any selected host.
 
 ## Displays and hardware status
 

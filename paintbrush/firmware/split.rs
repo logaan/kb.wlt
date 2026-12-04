@@ -506,6 +506,7 @@ async fn half_links(
     boot: u32,
 ) {
     use kb_core::paintbrush::Mode;
+    let hid_server = crate::paintbrush_host::ble_hid::server();
     loop {
         let profile = crate::application::profile();
         let relay =
@@ -542,7 +543,13 @@ async fn half_links(
                 let hid = async {
                     if profile.target.is_bluetooth() {
                         loop {
-                            crate::paintbrush_host::advertise(stack, bonds, profile.target).await;
+                            crate::paintbrush_host::advertise(
+                                stack,
+                                bonds,
+                                profile.target,
+                                &hid_server,
+                            )
+                            .await;
                             Timer::after_millis(20).await;
                         }
                     }

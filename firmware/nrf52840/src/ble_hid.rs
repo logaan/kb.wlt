@@ -27,7 +27,7 @@ const NAME: &str = if cfg!(feature = "toucan-display") {
 };
 
 #[gatt_server(connections_max = 1, attribute_table_size = 48)]
-struct KeyboardServer {
+pub(crate) struct KeyboardServer {
     hid: HidService,
     battery: BatteryService,
     _device: DeviceInformation,
@@ -111,13 +111,21 @@ impl Drop for Ready {
     }
 }
 
-pub(crate) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
-    let schema = schema(target);
-    let server = KeyboardServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
+pub(crate) fn server() -> KeyboardServer<'static> {
+    KeyboardServer::new_with_config(GapConfig::Peripheral(PeripheralConfig {
         name: NAME,
         appearance: &appearance::human_interface_device::KEYBOARD,
     }))
-    .unwrap();
+    .unwrap()
+}
+
+pub(crate) async fn advertise(
+    stack: &Host<'_>,
+    bonds: &Bonds,
+    target: Target,
+    server: &KeyboardServer<'_>,
+) {
+    let schema = schema(target);
     let mut data = [0; 31];
     let len = AdStructure::encode_slice(
         &[
@@ -158,7 +166,7 @@ pub(crate) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
                 if connection.set_bondable(true).is_err() {
                     return;
                 }
-                let Ok(connection) = connection.with_attribute_server(&server) else {
+                let Ok(connection) = connection.with_attribute_server(server) else {
                     return;
                 };
                 let _ = connection.set(&server.hid.protocol, &1);
@@ -184,8 +192,8 @@ pub(crate) async fn advertise(stack: &Host<'_>, bonds: &Bonds, target: Target) {
                 let _ready = Ready(target);
                 let authorized = Cell::new(encrypted && expected.is_some());
                 let _ = select3(
-                    events(&server, &connection, stack, bonds, target, &authorized),
-                    reports(&server, &connection, target, &authorized),
+                    events(server, &connection, stack, bonds, target, &authorized),
+                    reports(server, &connection, target, &authorized),
                     async {
                         Timer::after_secs(35).await;
                         if authorized.get() {

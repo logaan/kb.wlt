@@ -282,8 +282,8 @@ pub async fn run(spawner: Spawner, role: Role) {
         crate::battery::monitor(
             p.SAADC,
             embassy_nrf::saadc::ChannelConfig::single_ended(p.P0_31),
-            1510,
-            510,
+            1499,
+            499,
         )
         .await;
     };
@@ -305,7 +305,9 @@ pub async fn run(spawner: Spawner, role: Role) {
             right_link::run(&stack, &bonds),
             async {
                 loop {
-                    while !crate::settings::bluetooth_enabled() {
+                    while !crate::settings::bluetooth_enabled()
+                        || (route::target().is_bluetooth() && !route::connection().ready())
+                    {
                         Timer::after_millis(100).await;
                     }
                     let epoch = crate::settings::radio_epoch();
@@ -320,12 +322,13 @@ pub async fn run(spawner: Spawner, role: Role) {
                 }
             },
             async {
+                let server = ble_hid::server();
                 loop {
                     let target = route::target();
                     if target.is_bluetooth() {
                         let _ = select(
                             route::changed(target),
-                            ble_hid::advertise(&stack, &bonds, target),
+                            ble_hid::advertise(&stack, &bonds, target, &server),
                         )
                         .await;
                         route::set_transport_ready(target, false);
