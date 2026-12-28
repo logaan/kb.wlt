@@ -120,6 +120,14 @@ pub struct Model {
 }
 
 impl Model {
+    pub fn set_host_page(&mut self, page: &[u8; 79]) {
+        self.bytes.extend_from_slice(&page[..31]).unwrap();
+        self.detail = Label::new();
+        self.detail
+            .write_str(core::str::from_utf8(&page[31..]).unwrap())
+            .unwrap();
+    }
+
     pub fn home(links: Links) -> Self {
         let mut model = [0; 17];
         model[7] = links.online;
@@ -152,6 +160,8 @@ pub struct Session {
     viewport: (u16, u16),
     host_switch: bool,
     host_target: Target,
+    host_part: u8,
+    host_more: bool,
     standalone_receiver_menu: bool,
     menu: State,
     bootloader_devices: u8,
@@ -178,6 +188,8 @@ impl Session {
             viewport: (280, 240),
             host_switch: false,
             host_target: Target::default(),
+            host_part: 0,
+            host_more: false,
             standalone_receiver_menu: false,
             menu: State::default(),
             bootloader_devices: 0,
@@ -200,6 +212,14 @@ impl Session {
 
     pub fn enable_host_switch(&mut self) {
         self.host_switch = true;
+    }
+
+    pub fn host_part(&self) -> u8 {
+        self.host_part
+    }
+
+    pub fn set_host_more(&mut self, more: bool) {
+        self.host_more = more;
     }
 
     pub fn set_host_target(&mut self, target: Target) {
@@ -440,7 +460,18 @@ impl Session {
         let action = (packed >> 24) as u8;
         self.screen = packed as u8;
         self.selected = (packed >> 8) as u16;
+        if previous.0 == HOST_TARGET_SCREEN && self.screen == HOST_TARGET_SCREEN {
+            if self.selected > previous.1 && self.host_more {
+                self.host_part += 1;
+                self.selected = previous.1;
+            } else if self.selected < previous.1 && self.host_part > 0 {
+                self.host_part -= 1;
+                self.selected = previous.1;
+            }
+        }
         if previous != (self.screen, self.selected) {
+            self.host_part = 0;
+            self.host_more = false;
             self.menu.notice = Notice::None;
         }
         if previous.0 == HOST_TARGET_SCREEN

@@ -75,7 +75,13 @@ impl OledView {
         else {
             return false;
         };
-        let Some(scene) = kb_display::Scene::from_bytes(bytes.as_slice()) else {
+        let Some(scene) = kb_display::hosts::render(
+            bytes.as_slice(),
+            model,
+            self.model.detail.as_str(),
+            32,
+            self.context[1] == 2,
+        ) else {
             return false;
         };
         crate::oled::present(scene);
@@ -126,6 +132,7 @@ pub(crate) async fn run(
     app.set_host_target(profile().route(layout));
     let mut preview = TypingPreview::default();
     let mut last_view = None;
+    let mut labels = crate::host_labels::HostLabels::default();
     let mut published = None;
     let mut client = BrailleComponent::new_embedded().ok();
     let mut gate = InputGate::new();
@@ -222,6 +229,9 @@ pub(crate) async fn run(
         }
         let links = display_links(selected, layout, connected);
         let mut model = preview.show(app.model(links), links, now);
+        if links.target != Target::Prospector && controls.screen() == 0 {
+            labels.apply(&mut model, &mut app, None);
+        }
         if selected.mode == Mode::Duo && layout == Layout::Left {
             if published != Some(model) {
                 crate::split::publish_model(model);
@@ -236,10 +246,18 @@ pub(crate) async fn run(
         let mut target = links.target as u8;
         let mut connection = links.connection as u8;
         if selected.mode == Mode::Duo && layout == Layout::Right && controls.screen() == 0 {
-            if let [0, .., host, state] = model.bytes.as_slice() {
+            if let Some([0, .., host, state]) = model.bytes.as_slice().get(..17) {
                 target = *host;
                 connection = *state;
             }
+        }
+        if controls.screen() == 1 {
+            model = Model::home(links);
+        }
+        if controls.screen() == 2 {
+            model = Model::home(links);
+            let more = labels.apply(&mut model, &mut app, Some(controls.cursor()));
+            controls.set_more(more);
         }
         let view = OledView {
             model,

@@ -1,11 +1,44 @@
-use core::sync::atomic::{AtomicBool, Ordering};
-use embassy_sync::blocking_mutex::raw::RawMutex;
-use kb_bond_storage::{ClientAttributes, Records};
+use core::{
+    cell::Cell,
+    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+};
+use embassy_sync::blocking_mutex::{
+    Mutex,
+    raw::{CriticalSectionRawMutex, RawMutex},
+};
+use kb_bond_storage::{ClientAttributes, Name, Records};
 use kb_core::storage::{COMMIT_LEN, MAX_ENCODED_LEN, MAX_PAYLOAD_LEN, encode};
 use nrf_mpsl::{Flash, FlashError};
 use trouble_host::prelude::{
     AttributeServer, BondInformation, ClientAttTableView, Connection, Identity, PacketPool,
 };
+
+#[cfg(feature = "toucan-display")]
+pub(crate) const HID_SCHEMA: u32 = 0x5443_4849;
+#[cfg(not(feature = "toucan-display"))]
+pub(crate) const HID_SCHEMA: u32 = 0x5042_4849;
+
+static REVISION: AtomicU32 = AtomicU32::new(0);
+
+pub fn revision() -> u32 {
+    REVISION.load(Ordering::Relaxed)
+}
+
+static LABELS: Mutex<CriticalSectionRawMutex, Cell<Option<[Name; 5]>>> =
+    Mutex::new(Cell::new(None));
+
+pub fn with_labels<T>(f: impl FnOnce([&str; 5]) -> T) -> T {
+    let labels = LABELS.lock(Cell::get);
+    f(labels
+        .as_ref()
+        .map_or([""; 5], |names| names.each_ref().map(Name::as_str)))
+}
+
+fn publish(records: &Records) {
+    let names = core::array::from_fn(|i| records.label(HID_SCHEMA + i as u32));
+    LABELS.lock(|labels| labels.set(Some(names)));
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}
 
 static STORAGE_FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -39,6 +72,7 @@ pub struct BondStore<'d> {
     slot: Option<usize>,
     generation: u32,
     records: Records,
+    encoded: AlignedBuffer,
     records_loaded: bool,
     config_slot: Option<usize>,
     config_generation: u32,
@@ -51,6 +85,7 @@ impl<'d> BondStore<'d> {
             slot: None,
             generation: 0,
             records: Records::default(),
+            encoded: AlignedBuffer([0; MAX_ENCODED_LEN]),
             records_loaded: false,
             config_slot: None,
             config_generation: 0,
@@ -70,10 +105,12 @@ impl<'d> BondStore<'d> {
                 self.records = Records {
                     bonds: selected.bonds,
                     clients: selected.clients,
+                    names: selected.names,
                 };
                 self.slot = Some(selected.slot);
                 self.generation = selected.generation;
             }
+            publish(&self.records);
             self.records_loaded = true;
         }
         Ok(self.records.bonds.clone())
@@ -98,7 +135,7 @@ impl<'d> BondStore<'d> {
 
     pub async fn save_config(&mut self, payload: &[u8]) -> Result<(), Error> {
         let generation = self.config_generation.wrapping_add(1);
-        let mut encoded = AlignedBuffer([0; MAX_ENCODED_LEN]);
+        let encoded = &mut self.encoded;
         let len = encode(payload, generation, &mut encoded.0).map_err(|_| Error::Serialization)?;
         let slot = self.config_slot.map_or(0, |slot| slot ^ 1);
         self.flash
@@ -119,7 +156,8 @@ impl<'d> BondStore<'d> {
     }
 
     pub async fn remember(&mut self, bond: &BondInformation) {
-        self.persist_best_effort(self.records.inserting(bond)).await;
+        self.records.insert(bond);
+        self.persist_best_effort().await;
     }
 
     #[cfg(any(
@@ -146,11 +184,28 @@ impl<'d> BondStore<'d> {
         feature = "paintbrush-right"
     ))]
     pub async fn remember_with_client(&mut self, bond: &BondInformation, schema: u32, data: &[u8]) {
-        let mut pending = self.records.inserting(bond);
-        if pending.set_client(&bond.identity, schema, data).is_ok() {
-            self.persist_best_effort(pending).await;
+        if let Ok(client) = ClientAttributes::new(schema, data) {
+            let index = self.records.insert(bond);
+            self.records.clients[index] = client;
+            self.persist_best_effort().await;
         } else {
             STORAGE_FAILED.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn has_bond(&self, bond: &BondInformation) -> bool {
+        self.records.has_bond(bond)
+    }
+
+    pub async fn save_name(&mut self, identity: &Identity, schema: u32, name: Name) {
+        if let Some(index) = self.records.bonds.iter().position(|bond| {
+            bond.as_ref()
+                .is_some_and(|b| b.identity.match_identity(identity))
+        }) && self.records.clients[index].get(schema).is_some()
+            && self.records.names[index] != name
+        {
+            self.records.names[index] = name;
+            self.persist_best_effort().await;
         }
     }
 
@@ -196,17 +251,16 @@ impl<'d> BondStore<'d> {
     }
 
     pub async fn remember_client(&mut self, identity: &Identity, schema: u32, data: &[u8]) {
-        let mut pending = self.records.clone();
-        match pending.set_client(identity, schema, data) {
-            Ok(true) => self.persist_best_effort(pending).await,
-            Ok(false) if storage_failed() => self.persist_best_effort(pending).await,
+        match self.records.set_client(identity, schema, data) {
+            Ok(true) => self.persist_best_effort().await,
+            Ok(false) if storage_failed() => self.persist_best_effort().await,
             Ok(false) => {}
             Err(_) => STORAGE_FAILED.store(true, Ordering::Relaxed),
         }
     }
 
-    async fn persist_best_effort(&mut self, pending: Records) {
-        self.records = pending;
+    async fn persist_best_effort(&mut self) {
+        publish(&self.records);
         STORAGE_FAILED.store(true, Ordering::Relaxed);
         let failed = self.persist().await.is_err();
         STORAGE_FAILED.store(failed, Ordering::Relaxed);
@@ -215,6 +269,7 @@ impl<'d> BondStore<'d> {
     pub async fn forget(&mut self) {
         let loaded = self.load_all().is_ok();
         self.records = Records::default();
+        publish(&self.records);
         self.records_loaded = true;
         STORAGE_FAILED.store(true, Ordering::Relaxed);
         if loaded {
@@ -227,7 +282,7 @@ impl<'d> BondStore<'d> {
         let payload = kb_bond_storage::encode_records(&self.records, &mut payload)
             .map_err(|_| Error::Serialization)?;
         let generation = self.generation.wrapping_add(1);
-        let mut encoded = AlignedBuffer([0; MAX_ENCODED_LEN]);
+        let encoded = &mut self.encoded;
         let len = encode(payload, generation, &mut encoded.0).map_err(|_| Error::Serialization)?;
         let slot = self.slot.map_or(0, |slot| slot ^ 1);
         self.flash.erase(PAGES[slot], PAGES[slot] + 4096).await?;

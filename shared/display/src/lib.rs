@@ -1,5 +1,11 @@
 #![no_std]
 
+#[cfg(any(
+    feature = "lvgl-mip",
+    feature = "lvgl-tft",
+    feature = "paintbrush-oled"
+))]
+pub mod hosts;
 #[cfg(any(feature = "lvgl-tft", feature = "lvgl-mip"))]
 pub mod lvgl;
 #[cfg(feature = "paintbrush-oled")]

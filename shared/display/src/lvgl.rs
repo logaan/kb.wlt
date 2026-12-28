@@ -63,7 +63,17 @@ unsafe extern "C" {
     fn kb_lvgl_rect(x: u16, y: u16, width: u16, height: u16, rgb: u32, radius: u8, outline: u8);
     fn kb_lvgl_line(x1: u16, y1: u16, x2: u16, y2: u16, rgb: u32, width: u8);
     fn kb_lvgl_arc(x: u16, y: u16, radius: u16, start: u16, sweep: u8, rgb: u32, width: u8);
+    #[cfg(feature = "lvgl-mip")]
+    fn kb_lvgl_width(size: u8, text: *const c_char, length: u32) -> i32;
     fn kb_lvgl_text(x: u16, y: u16, rgb: u32, size: u8, text: *const c_char);
+}
+
+#[cfg(feature = "lvgl-mip")]
+pub(crate) fn host_width(text: &[u8]) -> usize {
+    let mut buf = [0; 16];
+    buf[..text.len()].copy_from_slice(text);
+    let _lock = DrawLock::acquire();
+    unsafe { kb_lvgl_width(1, buf.as_ptr().cast(), text.len() as u32) as usize }
 }
 
 static BUSY: AtomicBool = AtomicBool::new(false);

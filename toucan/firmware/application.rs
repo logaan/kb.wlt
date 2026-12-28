@@ -95,6 +95,7 @@ pub(super) async fn process_keys() {
     let mut blocked = 0;
     let mut previous_keys = 0;
     let mut last_model = None;
+    let mut labels = crate::host_labels::HostLabels::default();
     loop {
         let sample = matrix.poll(true).await;
         if let Some(previous) = route::take_import() {
@@ -193,6 +194,7 @@ pub(super) async fn process_keys() {
             touch_menu = false;
         }
         let mut model = display_model(&app, &sample, braille || touch_menu);
+        labels.apply(&mut model, &mut app, None);
         if let Some(command) = relay::take_touch(model) {
             let opening = !app.menu_open();
             let Ok(change) = app.navigate_action(command, guest) else {
@@ -219,12 +221,19 @@ pub(super) async fn process_keys() {
             }
             touch_menu = (touch_menu || opening) && app.menu_open();
             model = display_model(&app, &sample, braille || touch_menu);
+            labels.apply(&mut model, &mut app, None);
         }
         if last_model != Some(model) {
             relay::publish(model);
             if let Ok(scene) = guest.render(144, 168, model.bytes.as_slice(), model.detail.as_str())
             {
-                if let Some(scene) = kb_display::Scene::from_bytes(scene.as_slice()) {
+                if let Some(scene) = kb_display::hosts::render(
+                    scene.as_slice(),
+                    model.bytes.as_slice(),
+                    model.detail.as_str(),
+                    144,
+                    false,
+                ) {
                     crate::toucan_display::present(scene);
                     last_model = Some(model);
                 }

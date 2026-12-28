@@ -4,6 +4,8 @@
 
 ### Added
 
+- Toucan and Paintbrush save Bluetooth host names at pairing and show the address when no name is available. Long labels wrap and the list follows the selected host. Key 7 browses the Paintbrush host picker.
+
 - Paintbrush Braille menus show the available navigation actions beside diagrams of the keys to tap.
 
 - Paintbrush halves have portrait OLEDs and a local selector for Solo, Duo and Prospector Trio. Solo and Duo can type over USB or one of five Bluetooth host slots.

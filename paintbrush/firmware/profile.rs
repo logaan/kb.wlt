@@ -74,9 +74,19 @@ pub struct Controls {
     matched: bool,
     screen: u8,
     guard: bool,
+    cursor: u8,
+    part: u8,
+    more: bool,
 }
 
 impl Controls {
+    pub fn cursor(&self) -> (u8, u8) {
+        (self.cursor, self.part)
+    }
+    pub fn set_more(&mut self, more: bool) {
+        self.more = more;
+    }
+
     pub fn screen(&self) -> u8 {
         self.screen
     }
@@ -112,10 +122,23 @@ impl Controls {
                 }
                 (1, 3) if profile.route(layout) != Target::Prospector => {
                     self.screen = 2;
+                    self.cursor = profile.target as u8;
+                    self.part = 0;
+                    self.more = false;
                     self.guard = true;
                     return true;
                 }
                 (2, 0..=5) => profile.target = Target::from_byte(index + 1).unwrap(),
+                (2, 6) => {
+                    if self.more {
+                        self.part += 1;
+                    } else {
+                        self.cursor = self.cursor % 6 + 1;
+                        self.part = 0;
+                    }
+                    self.guard = true;
+                    return true;
+                }
                 (_, 7) => {}
                 _ => return true,
             }
@@ -155,6 +178,31 @@ mod tests {
         let mut bytes = [0; Profile::LEN];
         assert!(profile.write(&Settings::default(), &mut bytes));
         assert_eq!(Profile::read(&bytes).0, profile);
+    }
+
+    #[test]
+    fn key_seven_browses_without_changing_the_active_host() {
+        let mut controls = Controls::default();
+        let mut profile = Profile {
+            mode: Mode::Solo,
+            target: Target::Usb,
+        };
+        for keys in [112, 0, 8, 0, 64, 64, 0] {
+            controls.sample(keys, &mut profile, Layout::Left);
+        }
+        assert_eq!(controls.cursor(), (1, 0));
+        assert_eq!(profile.target, Target::Usb);
+        controls.set_more(true);
+        for keys in [64, 0] {
+            controls.sample(keys, &mut profile, Layout::Left);
+        }
+        assert_eq!(controls.cursor(), (1, 1));
+        controls.set_more(false);
+        for keys in [64, 0, 2] {
+            controls.sample(keys, &mut profile, Layout::Left);
+        }
+        assert_eq!(controls.cursor(), (2, 0));
+        assert_eq!(profile.target, Target::Bluetooth2);
     }
 
     #[test]

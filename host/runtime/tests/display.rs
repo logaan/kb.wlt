@@ -503,6 +503,32 @@ fn toucan_selects_every_target_by_chord_with_the_relay_offline() {
 }
 
 #[test]
+fn browse_overflow_before_moving_to_the_next_bluetooth_host() {
+    let mut guest = KeyboardComponent::new(TOUCAN).unwrap();
+    let mut session = Session::new(Settings::default());
+    session.enable_host_switch();
+    session.set_host_target(Target::Bluetooth1);
+    tap(&mut session, &mut guest, LEADER);
+    tap(&mut session, &mut guest, 30);
+    session.set_host_more(true);
+    session
+        .navigate_action(Navigation::Down, &mut guest)
+        .unwrap();
+    assert_eq!(screen(&session), (15, 1));
+    assert_eq!(session.host_part(), 1);
+    session.set_host_more(false);
+    session.navigate_action(Navigation::Up, &mut guest).unwrap();
+    assert_eq!(screen(&session), (15, 1));
+    assert_eq!(session.host_part(), 0);
+    session.set_host_more(true);
+    tap(&mut session, &mut guest, 29);
+    session.set_host_more(false);
+    tap(&mut session, &mut guest, 29);
+    assert_eq!(screen(&session), (15, 2));
+    assert_eq!(session.host_part(), 0);
+}
+
+#[test]
 fn toucan_settings_keeps_the_host_picker_visible_after_radio_actions() {
     use kb_core::menu::BluetoothAction;
     let mut guest = KeyboardComponent::new(TOUCAN).unwrap();

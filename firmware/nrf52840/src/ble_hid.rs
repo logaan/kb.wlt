@@ -1,12 +1,13 @@
 use super::route;
 use crate::{
-    ble_bonds::BondStore,
+    ble_bonds::{BondStore, HID_SCHEMA},
     radio::{Bonds, Host},
     usb_hid::Output,
 };
 use core::{cell::Cell, future::pending};
 use embassy_futures::select::{Either, select, select3};
 use embassy_time::{Duration, Timer, with_timeout};
+use kb_bond_storage::Name;
 use kb_core::{
     braille_hid::{Report, stroke_reports},
     hid::BRAILLE_BLE_REPORT_DESCRIPTOR,
@@ -14,10 +15,6 @@ use kb_core::{
 };
 use trouble_host::prelude::*;
 
-#[cfg(feature = "toucan-display")]
-const HID_SCHEMA: u32 = 0x5443_4849;
-#[cfg(not(feature = "toucan-display"))]
-const HID_SCHEMA: u32 = 0x5042_4849;
 const NAME: &str = if cfg!(feature = "toucan-display") {
     "kb.wlt Toucan"
 } else if cfg!(feature = "paintbrush-left") {
@@ -211,6 +208,36 @@ pub(crate) async fn advertise(
     }
 }
 
+async fn discover_name(
+    stack: &Host<'_>,
+    connection: &Connection<'_, DefaultPacketPool>,
+) -> Option<Name> {
+    let client = GattClient::<_, DefaultPacketPool, 1>::new(stack, connection)
+        .await
+        .ok()?;
+    let read = async {
+        let mut bytes = [0; 248];
+        let (handle, len) = client
+            .read_by_type(1, u16::MAX, &Uuid::new_short(0x2a00), |handle, data| {
+                let len = data.len().min(bytes.len());
+                bytes[..len].copy_from_slice(&data[..len]);
+                core::ops::ControlFlow::Break((handle, len))
+            })
+            .await
+            .ok()??;
+        let len = if len + 4 == usize::from(connection.att_mtu()) {
+            client.read_handle(handle, &mut bytes).await.unwrap_or(len)
+        } else {
+            len
+        };
+        Some(Name::from_gap(&bytes[..len]))
+    };
+    match select(read, client.task()).await {
+        Either::First(name) => name,
+        Either::Second(_) => None,
+    }
+}
+
 async fn events(
     server: &KeyboardServer<'_>,
     connection: &GattConnection<'_, '_, DefaultPacketPool>,
@@ -220,13 +247,37 @@ async fn events(
     authorized: &Cell<bool>,
 ) {
     let schema = schema(target);
+    let mut discovery = core::pin::pin!(async {
+        with_timeout(
+            Duration::from_secs(2),
+            discover_name(stack, connection.raw()),
+        )
+        .await
+    });
+    let mut pairing = None;
+    let mut attempted = false;
     loop {
-        match connection.next().await {
+        let event = if let Some(identity) = pairing {
+            match select(discovery.as_mut(), connection.next()).await {
+                Either::First(result) => {
+                    let name = result.ok().flatten().unwrap_or_default();
+                    bonds.lock().await.save_name(&identity, schema, name).await;
+                    authorized.set(true);
+                    pairing = None;
+                    continue;
+                }
+                Either::Second(event) => event,
+            }
+        } else {
+            connection.next().await
+        };
+        match event {
             GattConnectionEvent::Disconnected { .. } | GattConnectionEvent::PairingFailed(_) => {
                 return;
             }
             GattConnectionEvent::PairingComplete {
-                bond: Some(bond), ..
+                bond: Some(bond),
+                security_level,
             } => {
                 let mut store = bonds.lock().await;
                 if !store.allows_client_peer(schema, &bond.identity, false) {
@@ -236,10 +287,21 @@ async fn events(
                     .server
                     .get_client_att_table(connection.raw())
                     .unwrap_or_else(|| ClientAttTable::builder().build());
+                if !security_level.encrypted() {
+                    return;
+                }
+                let fresh = !store.has_bond(&bond);
+                if fresh && !attempted {
+                    attempted = true;
+                    authorized.set(false);
+                    pairing = Some(bond.identity);
+                }
                 store.remember_with_client(&bond, schema, table.raw()).await;
-                authorized.set(true);
+                authorized.set(pairing.is_none());
             }
-            GattConnectionEvent::Encrypted { security_level, .. } if security_level.encrypted() => {
+            GattConnectionEvent::Encrypted { security_level, .. }
+                if security_level.encrypted() && pairing.is_none() =>
+            {
                 let store = bonds.lock().await;
                 if store
                     .client(&connection.raw().peer_identity(), schema)
@@ -281,7 +343,7 @@ async fn events(
                     }
                     reply.send().await;
                 }
-                if preferences_changed && authorized.get() {
+                if preferences_changed && (authorized.get() || pairing.is_some()) {
                     bonds
                         .lock()
                         .await

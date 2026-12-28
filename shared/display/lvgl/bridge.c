@@ -134,7 +134,7 @@ void kb_lvgl_arc(uint16_t x, uint16_t y, uint16_t radius, uint16_t start,
     draw_arc_cap(&arc, start + sweep);
 }
 
-void kb_lvgl_text(uint16_t x, uint16_t y, uint32_t rgb, uint8_t size, const char *text)
+static const lv_font_t *label_font(uint8_t size)
 {
     const lv_font_t *font = LV_FONT_DEFAULT;
     switch (size) {
@@ -148,6 +148,17 @@ void kb_lvgl_text(uint16_t x, uint16_t y, uint32_t rgb, uint8_t size, const char
 #endif
     default: break;
     }
+    return font;
+}
+
+int32_t kb_lvgl_width(uint8_t size, const char *text, uint32_t length)
+{
+    return lv_text_get_width(text, length, label_font(size), 0);
+}
+
+void kb_lvgl_text(uint16_t x, uint16_t y, uint32_t rgb, uint8_t size, const char *text)
+{
+    const lv_font_t *font = label_font(size);
     lv_area_t area = {x, y, layer.buf_area.x2, y + font->line_height - 1};
     lv_area_t intersection;
     if (!lv_area_intersect(&intersection, &layer._clip_area, &area)) {

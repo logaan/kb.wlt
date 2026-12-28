@@ -425,7 +425,9 @@ mod dock {
             let current = (latest, home);
             if previous != Some(current) {
                 if let Ok(bytes) = guest.render(280, 240, model, detail) {
-                    if let Some(scene) = kb_display::Scene::from_bytes(bytes.as_slice()) {
+                    if let Some(scene) =
+                        kb_display::hosts::render(bytes.as_slice(), model, detail, 280, false)
+                    {
                         crate::prospector::present(scene);
                         TOUCH_FRAME.lock(|frame| frame.set(latest.map(|model| model.sequence)));
                         previous = Some(current);

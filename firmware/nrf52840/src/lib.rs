@@ -43,6 +43,12 @@ pub fn clock_config() -> Config {
 
 #[cfg(feature = "ble")]
 pub mod ble_bonds;
+#[cfg(any(
+    feature = "toucan-display",
+    feature = "paintbrush-left",
+    feature = "paintbrush-right"
+))]
+mod host_labels;
 
 #[cfg(not(feature = "ble"))]
 mod critical_section;

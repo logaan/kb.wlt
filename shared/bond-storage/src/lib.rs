@@ -4,13 +4,74 @@ use serde::{Deserialize, Serialize};
 use trouble_host::prelude::{BondInformation, ClientAttTableView, Identity};
 
 pub const MAX_BONDS: usize = 7;
+pub const CLIENT_CAPACITY: usize = 32;
 pub type Bonds = [Option<BondInformation>; MAX_BONDS];
 type LegacyBonds = [Option<BondInformation>; 4];
 const LEGACY_PREFIX: [u8; 4] = *b"KBB2";
 const LEGACY_RECORD_PREFIX: [u8; 4] = *b"KBB3";
 const PREFIX: [u8; 4] = *b"KBB4";
-const RECORD_PREFIX: [u8; 4] = *b"KBB5";
-pub const CLIENT_CAPACITY: usize = 32;
+const UNNAMED_PREFIX: [u8; 4] = *b"KBB5";
+const RECORD_PREFIX: [u8; 4] = *b"KBB6";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name([u8; 248]);
+
+impl Default for Name {
+    fn default() -> Self {
+        Self([0; 248])
+    }
+}
+
+impl Name {
+    pub fn from_gap(bytes: &[u8]) -> Self {
+        let mut name = Self::default();
+        let Ok(text) = core::str::from_utf8(bytes) else {
+            return name;
+        };
+        let text = text.trim_matches(|c: char| c.is_whitespace() || c.is_control());
+        for (byte, ch) in name.0.iter_mut().zip(text.chars()) {
+            *byte = match ch {
+                ' '..='~' => ch as u8,
+                '’' | '‘' => 39,
+                c if c.is_control() || c.is_whitespace() => b' ',
+                _ => b'?',
+            };
+        }
+        name
+    }
+
+    pub fn as_str(&self) -> &str {
+        let end = self.0.iter().position(|b| *b == 0).unwrap_or(248);
+        core::str::from_utf8(&self.0[..end]).unwrap()
+    }
+
+    fn address(identity: Identity) -> Self {
+        let mut name = Self::default();
+        let hex = b"0123456789ABCDEF";
+        for (pair, byte) in name
+            .0
+            .chunks_exact_mut(2)
+            .zip(&identity.addr.to_bytes()[1..])
+        {
+            pair[0] = hex[usize::from(byte >> 4)];
+            pair[1] = hex[usize::from(byte & 15)];
+        }
+        name
+    }
+}
+
+impl Serialize for Name {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'a> Deserialize<'a> for Name {
+    fn deserialize<D: serde::Deserializer<'a>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <&str>::deserialize(deserializer)?;
+        Ok(Self::from_gap(text.as_bytes()))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodecError {
@@ -65,20 +126,31 @@ impl ClientAttributes {
 pub struct Records {
     pub bonds: Bonds,
     pub clients: [ClientAttributes; MAX_BONDS],
+    pub names: [Name; MAX_BONDS],
 }
 
 impl Records {
+    pub fn has_bond(&self, bond: &BondInformation) -> bool {
+        self.bonds
+            .iter()
+            .flatten()
+            .any(|old| old.ltk == bond.ltk && old.identity.match_identity(&bond.identity))
+    }
+
     pub fn inserting(&self, bond: &BondInformation) -> Self {
         let mut next = self.clone();
-        let index = insertion_index(&self.bonds, bond);
-        if self.bonds[index]
-            .as_ref()
-            .is_none_or(|old| old.ltk != bond.ltk || !old.identity.match_identity(&bond.identity))
-        {
-            next.clients[index] = ClientAttributes::default();
-        }
-        next.bonds[index] = Some(bond.clone());
+        next.insert(bond);
         next
+    }
+
+    pub fn insert(&mut self, bond: &BondInformation) -> usize {
+        let index = insertion_index(&self.bonds, bond);
+        if !self.has_bond(bond) {
+            self.clients[index] = ClientAttributes::default();
+            self.names[index] = Name::default();
+        }
+        self.bonds[index] = Some(bond.clone());
+        index
     }
 
     pub fn client(&self, identity: &Identity, schema: u32) -> Option<ClientAttributes> {
@@ -88,6 +160,22 @@ impl Records {
         })?;
         self.clients[index].get(schema)?;
         Some(self.clients[index])
+    }
+
+    pub fn label(&self, schema: u32) -> Name {
+        for (index, client) in self.clients.iter().enumerate() {
+            if client.get(schema).is_some()
+                && let Some(bond) = &self.bonds[index]
+            {
+                let name = self.names[index];
+                return if name.as_str().is_empty() {
+                    Name::address(bond.identity)
+                } else {
+                    name
+                };
+            }
+        }
+        Name::default()
     }
 
     pub fn client_peer(&self, schema: u32) -> Option<Identity> {
@@ -145,6 +233,13 @@ pub fn encode_records<'a>(records: &Records, output: &'a mut [u8]) -> Result<&'a
 pub fn decode_records(payload: &[u8]) -> Result<Records, CodecError> {
     let records = if let Some(payload) = payload.strip_prefix(&RECORD_PREFIX) {
         exact(payload)?
+    } else if let Some(payload) = payload.strip_prefix(&UNNAMED_PREFIX) {
+        let (bonds, clients) = exact(payload)?;
+        Records {
+            bonds,
+            clients,
+            ..Default::default()
+        }
     } else if let Some(payload) = payload.strip_prefix(&LEGACY_RECORD_PREFIX) {
         let (bonds, clients): (LegacyBonds, [ClientAttributes; 4]) = exact(payload)?;
         let mut records = Records {
@@ -218,6 +313,7 @@ pub struct SavedBonds {
     pub generation: u32,
     pub bonds: Bonds,
     pub clients: [ClientAttributes; MAX_BONDS],
+    pub names: [Name; MAX_BONDS],
 }
 
 pub fn decode_pages(first: &[u8], second: &[u8]) -> Option<SavedBonds> {
@@ -237,6 +333,7 @@ pub fn decode_pages(first: &[u8], second: &[u8]) -> Option<SavedBonds> {
                 generation: envelope.generation,
                 bonds: records.bonds,
                 clients: records.clients,
+                names: records.names,
             });
         }
     }
@@ -414,6 +511,7 @@ mod tests {
         for index in 0..MAX_BONDS {
             let bond = bond(index as u8);
             records = records.inserting(&bond);
+            records.names[index] = Name::from_gap(&[b'W'; 248]);
             assert!(
                 records
                     .set_client(&bond.identity, u32::MAX, table.raw())
@@ -426,6 +524,40 @@ mod tests {
         for end in 0..payload.len() {
             assert!(decode_records(&payload[..end]).is_err());
         }
+    }
+
+    #[test]
+    fn unnamed_profiles_use_identity_addresses_until_paired_again() {
+        let host = bond(10);
+        let mut original = Records::default().inserting(&host);
+        original
+            .set_client(&host.identity, 17, client_table().raw())
+            .unwrap();
+        let mut bytes = [0; MAX_PAYLOAD_LEN];
+        bytes[..4].copy_from_slice(&UNNAMED_PREFIX);
+        let length = postcard::to_slice(&(original.bonds, original.clients), &mut bytes[4..])
+            .unwrap()
+            .len();
+        let mut records = decode_records(&bytes[..4 + length]).unwrap();
+        assert_eq!(records.label(17).as_str(), "FFFFFFFFFF0A");
+        assert_eq!(records.label(18).as_str(), "");
+        for input in [b"".as_slice(), b"  \0", &[0xff]] {
+            records.names[0] = Name::from_gap(input);
+            assert_eq!(records.label(17).as_str(), "FFFFFFFFFF0A");
+        }
+        records.names[0] = Name::from_gap("Logan’s Pixel 6 Pro".as_bytes());
+        let records = decode_records(encode_records(&records, &mut bytes).unwrap()).unwrap();
+        assert_eq!(
+            records.inserting(&host).label(17).as_str(),
+            "Logan's Pixel 6 Pro"
+        );
+        let mut replaced = bond(11);
+        replaced.identity = host.identity;
+        replaced.ltk = LongTermKey(42);
+        assert!(records.has_bond(&host));
+        assert!(!records.has_bond(&replaced));
+        assert_eq!(records.inserting(&replaced).names[0], Name::default());
+        assert_eq!(Name::from_gap(b"Phone").as_str(), "Phone");
     }
 
     #[test]

@@ -32,6 +32,20 @@ impl Scene {
         Some(scene)
     }
 
+    #[cfg(any(
+        feature = "lvgl-mip",
+        feature = "lvgl-tft",
+        feature = "paintbrush-oled"
+    ))]
+    pub(crate) fn append(&mut self, bytes: &[u8]) -> Option<()> {
+        let start = usize::from(self.len);
+        self.bytes
+            .get_mut(start..start + bytes.len())?
+            .copy_from_slice(bytes);
+        self.len += bytes.len() as u16;
+        Some(())
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[..usize::from(self.len)]
     }
@@ -98,7 +112,7 @@ pub(crate) enum Command<'a> {
 }
 
 impl<'a> Command<'a> {
-    fn read(bytes: &'a [u8]) -> Option<(Self, &'a [u8])> {
+    pub(crate) fn read(bytes: &'a [u8]) -> Option<(Self, &'a [u8])> {
         let [opcode, x0, x1, y0, y1, payload @ ..] = bytes else {
             return None;
         };
