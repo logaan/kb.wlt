@@ -51,6 +51,8 @@ Chord keys together and release to type. Keys released less than 50 ms before th
 
 To open the menu using only the left half, tap and release the outer thumb to enter Braille. Then hold the inner thumb (Space), press **S D F C V** together, and release the letter keys. This is the **⠟̲** menu chord. An underlined cell includes Space. Keep Space held and release the other keys between menu chords. **⠁̲** goes to the previous item, **⠈̲** goes to the next item, **⠑̲** opens the selected item, and **⠃̲** goes back. **(H)elp (⠓)** opens Help. Reference, Configuration, Bindings, and Target are available with any selected host.
 
+In QWERTY, hold **Space**, press **Q**, and keep both down for a moment to open the same menu. Release the keys, then navigate with the Braille menu chords. Leaving the menu returns to QWERTY. QWERTY Space is sent when it is released, or after 200 ms when it is held, so this chord types nothing.
+
 ## Displays and hardware status
 
 The MIP uses SCK P1.13, MOSI P1.15, and active-high CS P0.03 at 1 MHz with VCOM maintenance. The Prospector uses SPI2 at 4 MHz and renders 280×240 landscape. Both use Wavelet scenes rendered through LVGL. On a touch-wired Prospector, tap to open the menu or selected item, swipe to navigate, and hold to go back. [Toucan upgrade kit](https://shop.beekeeb.com/products/toucan-upgrade-kit) · [Prospector hardware](../firmware/README.md)

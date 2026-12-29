@@ -4,6 +4,8 @@
 
 ### Added
 
+- The Toucan left half opens the Braille menu from QWERTY when Space and Q are held together.
+
 - Compare OLED, MIP, and TFT screens in a single PNG with `./scripts/proof-sheet`. CI and GitHub releases include the sheet.
 
 - Toucan and Paintbrush save Bluetooth host names at pairing and show the address when no name is available. Long labels wrap and the list follows the selected host. Key 7 browses the Paintbrush host picker.
@@ -20,6 +22,8 @@
 - Added `scripts/clean` to remove local build outputs and stale firmware artifacts.
 
 ### Changed
+
+- QWERTY Space on the Toucan left half is sent on release, or after 200 ms when held, so the Space and Q menu chord types nothing.
 
 - Braille Help starts with Back (Space+B) and Enter (Space+E) on all displays.
 

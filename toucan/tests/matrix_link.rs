@@ -468,3 +468,135 @@ fn entering_momentary_braille_keeps_the_held_thumb_visible_between_scans() {
     );
     assert!(!layer.update(230, Some(0)));
 }
+
+#[test]
+fn space_taps_reach_the_keymap_on_release_in_order() {
+    use kb_core::matrix_link::{MENU_KEY, MENU_SPACE, MenuChord};
+    use kb_core::pipeline::{Input, KeyEvent, KeyState};
+
+    let mut chord = MenuChord::default();
+    let scan = |chord: &mut MenuChord, keys, now| {
+        let mut input = Input::<42>::tick(now);
+        let fired = chord.filter(keys, now, &mut input.events).unwrap();
+        assert!(!fired);
+        input.events.as_slice().to_vec()
+    };
+    assert!(scan(&mut chord, MENU_SPACE, 10).is_empty());
+    assert_eq!(chord.deadline(), Some(210));
+    assert_eq!(scan(&mut chord, 0, 60).len(), 1);
+    assert_eq!(chord.deadline(), None);
+    assert_eq!(scan(&mut chord, 0, 70).len(), 1);
+    assert!(scan(&mut chord, 0, 75).is_empty());
+    let events = scan(&mut chord, MENU_KEY, 80);
+    assert_eq!(
+        events,
+        [KeyEvent {
+            position: 1,
+            state: KeyState::Pressed,
+            timestamp_ms: 80
+        }]
+    );
+    assert!(scan(&mut chord, MENU_KEY | MENU_SPACE, 90).is_empty());
+    assert_eq!(chord.deadline(), Some(290));
+    assert_eq!(
+        scan(&mut chord, MENU_KEY, 100),
+        [KeyEvent {
+            position: 37,
+            state: KeyState::Pressed,
+            timestamp_ms: 90
+        }]
+    );
+    assert_eq!(chord.deadline(), None);
+    assert_eq!(scan(&mut chord, 0, 110).len(), 2);
+    assert!(scan(&mut chord, 0, 120).is_empty());
+}
+
+#[test]
+fn fast_rollover_from_space_to_q_types_both_keys() {
+    use kb_core::matrix_link::{MENU_KEY, MENU_SPACE, MenuChord};
+    use kb_core::pipeline::{Input, KeyState};
+
+    let mut chord = MenuChord::default();
+    let mut pressed = 0;
+    for (keys, now) in [
+        (MENU_SPACE, 0),
+        (MENU_SPACE | MENU_KEY, 40),
+        (MENU_KEY, 90),
+        (0, 130),
+    ] {
+        let mut input = Input::<42>::tick(now);
+        assert!(!chord.filter(keys, now, &mut input.events).unwrap());
+        for event in input.events.as_slice() {
+            if event.position == 37 && event.state == KeyState::Pressed {
+                pressed += 1;
+            }
+        }
+    }
+    assert_eq!(pressed, 1);
+    assert_eq!(chord.deadline(), None);
+}
+
+#[test]
+fn holding_space_then_q_opens_the_menu_without_leaking_either_key() {
+    use kb_core::matrix_link::{MENU_HOLD_MS, MENU_KEY, MENU_SPACE, MenuChord};
+    use kb_core::pipeline::Input;
+
+    let mut chord = MenuChord::default();
+    let mut leaked = false;
+    for now in 0..=MENU_HOLD_MS * 2 {
+        let keys = if now < 50 {
+            MENU_SPACE
+        } else {
+            MENU_SPACE | MENU_KEY
+        };
+        let mut input = Input::<42>::tick(now);
+        let fired = chord.filter(keys, now, &mut input.events).unwrap();
+        leaked |= !input.events.is_empty();
+        assert_eq!(fired, now == MENU_HOLD_MS + 50);
+    }
+    assert!(!leaked);
+    assert_eq!(chord.deadline(), None);
+    assert!(
+        !chord
+            .filter(0, 300, &mut Input::<42>::tick(300).events)
+            .unwrap()
+    );
+    let mut input = Input::<42>::tick(310);
+    assert!(
+        !chord
+            .filter(MENU_SPACE | MENU_KEY, 310, &mut input.events)
+            .unwrap()
+    );
+    assert!(input.events.is_empty());
+}
+
+#[test]
+fn q_held_before_space_and_a_long_space_hold_type_normally() {
+    use kb_core::matrix_link::{MENU_HOLD_MS, MENU_KEY, MENU_SPACE, MenuChord};
+    use kb_core::pipeline::Input;
+
+    let mut chord = MenuChord::default();
+    let mut input = Input::<42>::tick(0);
+    assert!(!chord.filter(MENU_KEY, 0, &mut input.events).unwrap());
+    assert_eq!(input.events.len(), 1);
+    let mut input = Input::<42>::tick(10);
+    assert!(
+        !chord
+            .filter(MENU_KEY | MENU_SPACE, 10, &mut input.events)
+            .unwrap()
+    );
+    assert!(input.events.is_empty());
+    assert_eq!(chord.deadline(), Some(MENU_HOLD_MS + 10));
+    let mut input = Input::<42>::tick(MENU_HOLD_MS + 10);
+    assert!(
+        !chord
+            .filter(MENU_KEY | MENU_SPACE, MENU_HOLD_MS + 10, &mut input.events)
+            .unwrap()
+    );
+    assert_eq!(input.events.len(), 1);
+    assert_eq!(input.events.as_slice()[0].position, 37);
+    assert_eq!(chord.deadline(), None);
+    let mut input = Input::<42>::tick(400);
+    assert!(!chord.filter(0, 400, &mut input.events).unwrap());
+    assert_eq!(input.events.len(), 2);
+}

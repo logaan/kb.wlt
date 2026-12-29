@@ -1,4 +1,7 @@
-use crate::split::sequence_is_newer;
+use crate::{
+    pipeline::{Bounded, CapacityError, KeyEvent, KeyState},
+    split::sequence_is_newer,
+};
 
 pub const PACKET_LEN: usize = 24;
 pub const DISPLAY_PACKET_LEN: usize = 7 + 48 + 48;
@@ -38,6 +41,115 @@ impl BrailleSwitch {
             }
         }
         self.latched || self.held
+    }
+}
+
+pub const MENU_HOLD_MS: u32 = BRAILLE_HOLD_MS;
+pub const MENU_SPACE: u64 = 1 << 37;
+pub const MENU_KEY: u64 = 1 << 1;
+const MENU_KEYS: u64 = MENU_SPACE | MENU_KEY;
+
+#[derive(Default)]
+pub struct MenuChord {
+    forwarded: u64,
+    space: Option<(u32, bool)>,
+    candidate: Option<u32>,
+    consumed: u64,
+}
+
+impl MenuChord {
+    pub fn filter<const E: usize>(
+        &mut self,
+        keys: u64,
+        now: u32,
+        events: &mut Bounded<KeyEvent, E>,
+    ) -> Result<bool, CapacityError> {
+        self.consumed &= keys;
+        if self.space.is_none()
+            && self.consumed & MENU_SPACE == 0
+            && keys & MENU_SPACE & !self.forwarded != 0
+        {
+            self.space = Some((now, keys & MENU_KEY == 0 || self.forwarded & MENU_KEY == 0));
+        }
+        let hidden = if self.space.is_some() {
+            MENU_KEYS & !self.forwarded
+        } else {
+            0
+        } | self.consumed;
+        let visible = keys & !hidden;
+        let mut changed = self.forwarded ^ visible;
+        while changed != 0 {
+            let position = changed.trailing_zeros();
+            let bit = 1 << position;
+            changed ^= bit;
+            events.push(KeyEvent {
+                position: position as u16,
+                state: if visible & bit != 0 {
+                    KeyState::Pressed
+                } else {
+                    KeyState::Released
+                },
+                timestamp_ms: now,
+            })?;
+            self.forwarded ^= bit;
+        }
+        let Some((since, eligible)) = self.space else {
+            return Ok(false);
+        };
+        if eligible && keys & MENU_KEYS == MENU_KEYS {
+            self.candidate.get_or_insert(now);
+            if now.wrapping_sub(self.candidate.unwrap()) >= MENU_HOLD_MS {
+                self.space = None;
+                self.candidate = None;
+                self.consumed = MENU_KEYS;
+                return Ok(true);
+            }
+        } else {
+            self.candidate = None;
+        }
+        if keys & MENU_SPACE == 0 {
+            self.release(keys, since, now, events)?;
+        } else if self.candidate.is_none() && now.wrapping_sub(since) >= MENU_HOLD_MS {
+            events.push(KeyEvent {
+                position: MENU_SPACE.trailing_zeros() as u16,
+                state: KeyState::Pressed,
+                timestamp_ms: since,
+            })?;
+            self.forwarded |= MENU_SPACE;
+            self.space = None;
+        }
+        Ok(false)
+    }
+
+    pub fn deadline(&self) -> Option<u32> {
+        self.space
+            .map(|(since, _)| self.candidate.unwrap_or(since).wrapping_add(MENU_HOLD_MS))
+    }
+
+    fn release<const E: usize>(
+        &mut self,
+        keys: u64,
+        since: u32,
+        now: u32,
+        events: &mut Bounded<KeyEvent, E>,
+    ) -> Result<(), CapacityError> {
+        events.push(KeyEvent {
+            position: MENU_SPACE.trailing_zeros() as u16,
+            state: KeyState::Pressed,
+            timestamp_ms: since,
+        })?;
+        self.forwarded |= MENU_SPACE;
+        if keys & MENU_KEY & !self.forwarded != 0 {
+            events.push(KeyEvent {
+                position: MENU_KEY.trailing_zeros() as u16,
+                state: KeyState::Pressed,
+                timestamp_ms: now,
+            })?;
+            self.forwarded |= MENU_KEY;
+        }
+        self.space = None;
+        self.candidate = None;
+        Ok(())
     }
 }
 
