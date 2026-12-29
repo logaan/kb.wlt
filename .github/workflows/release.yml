@@ -104,4 +104,4 @@ jobs:
         run: |
           cd dist/packages
           sha256sum -c SHA256SUMS
-          gh release create "v$VERSION" "kb.wlt-paintbrush-$VERSION.zip" "kb.wlt-toucan-$VERSION.zip" SHA256SUMS --verify-tag --title "kb.wlt v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release create "v$VERSION" "kb.wlt-paintbrush-$VERSION.zip" "kb.wlt-toucan-$VERSION.zip" proof-sheet.png SHA256SUMS --verify-tag --title "kb.wlt v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"

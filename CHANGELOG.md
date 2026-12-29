@@ -4,6 +4,8 @@
 
 ### Added
 
+- Compare OLED, MIP, and TFT screens in a single PNG with `./scripts/proof-sheet`. CI and GitHub releases include the sheet.
+
 - Toucan and Paintbrush save Bluetooth host names at pairing and show the address when no name is available. Long labels wrap and the list follows the selected host. Key 7 browses the Paintbrush host picker.
 
 - Paintbrush Braille menus show the available navigation actions beside diagrams of the keys to tap.

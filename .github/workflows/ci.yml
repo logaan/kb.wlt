@@ -30,6 +30,12 @@ jobs:
             . -> target
       - run: cargo fmt --all -- --check
       - run: ./scripts/test
+      - run: ./scripts/proof-sheet
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: display-proof-sheet
+          path: dist/proof-sheet.png
+          if-no-files-found: error
   firmware:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

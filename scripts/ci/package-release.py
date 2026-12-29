@@ -43,8 +43,11 @@ def package(version, images, output):
             archives.append(archive)
         if sorted(included) != sorted(p.name for p in images.glob("*.uf2")):
             raise ValueError("kits do not partition the production images")
-        (stage / "SHA256SUMS").write_text("".join(f"{digest(p.read_bytes())}  {p.name}\n" for p in archives), encoding="ascii")
-        for path in [*archives, stage / "SHA256SUMS"]:
+        proof = stage / "proof-sheet.png"
+        subprocess.run([ROOT / "scripts/proof-sheet", proof], cwd=ROOT, check=True)
+        assets = [*archives, proof]
+        (stage / "SHA256SUMS").write_text("".join(f"{digest(p.read_bytes())}  {p.name}\n" for p in assets), encoding="ascii")
+        for path in [*assets, stage / "SHA256SUMS"]:
             shutil.move(path, output / path.name)
 
 

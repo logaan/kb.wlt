@@ -12,3 +12,6 @@ kb-client-session = { path = "../clients/session" }
 
 [dev-dependencies]
 wit-parser = "0.251.0"
+kb-display = { path = "../shared/display", features = ["lvgl", "oled"] }
+embedded-graphics = "0.8.2"
+png = "0.18"
