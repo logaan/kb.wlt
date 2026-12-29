@@ -33,7 +33,7 @@ const SAMPLES: [(u8, u16, &str); 24] = [
     (10, 4, "Edit binding"),
     (11, 0, "Capture chord"),
     (12, 0, "Edit expansion"),
-    (13, 8, "Navigation help"),
+    (13, 0, "Navigation help"),
     (14, 3, "UF2 bootloader"),
     (15, 1, "Host target"),
     (16, 0, "Target selected"),

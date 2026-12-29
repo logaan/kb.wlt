@@ -535,7 +535,7 @@ Def display-help Fn {w: s64 h: s64 selected: s64}
        row-h: div(sub(h add(top mul(2 display-footer-h(w)))) renderer-help-rows)
        frame: fold(Fn {acc: display-frame i: s64}
          Let {index: add(start i)
-              entry: display-help-entry(index display-wide(w))}
+              entry: display-help-entry(index)}
            Match entry [({label: label cells: cells mnemonic: mnemonic}
              Let {y: add(top mul(i row-h))
                   dot-w: If display-wide(w) 18 12

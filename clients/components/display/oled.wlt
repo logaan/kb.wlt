@@ -109,7 +109,7 @@ Def oled-page-heading Fn {title: string hint: string}
 Def oled-reference Fn {model: list(u8) selected: s64 help: bool}
   Let {section: min(div(selected 256) sub(display-section-count 1))
        index: min(rem(selected 256) sub(display-section-length(section) 1))
-       entry: If help display-help-entry(selected false)
+       entry: If help display-help-entry(selected)
          display-reference-entry(section index display-bit(display-get(model 7 0) 8))
        title: If help "Help" "Ref."
        frame: oled-page-heading(title If help "P/N page" "P/N sect")

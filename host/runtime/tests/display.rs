@@ -382,17 +382,27 @@ fn page_moves_track_the_viewport_and_help_explains_navigation() {
     tap(&mut session, &mut guest, SPACE | 57);
     assert_eq!(screen(&session), (8, 5));
     tap(&mut session, &mut guest, 19);
-    for _ in 0..2 {
+    for page in [
+        ["Back", "Enter", "Left", "Right"].as_slice(),
+        &["Up", "Down", "Home", "End"],
+        &["Page Up", "Page Down"],
+    ] {
+        let help = session.model(Links::default());
+        for (width, height) in [(280, 240), (144, 168)] {
+            let display = guest
+                .render(width, height, help.bytes.as_slice(), "")
+                .unwrap();
+            let labels = labels(display.as_slice());
+            assert_eq!(&labels[1..=page.len()], page);
+            if page[0] == "Back" {
+                assert_eq!(
+                    &masks(display.as_slice())[..2],
+                    &[(0b0101, true), (0b1001, true)]
+                );
+            }
+            assert!(!labels.iter().any(|label| label.ends_with("= Space")));
+        }
         tap(&mut session, &mut guest, 29);
-    }
-    let help = session.model(Links::default());
-    for (width, height, enter) in [(280, 240, "Return opens"), (144, 168, "Open")] {
-        let display = guest
-            .render(width, height, help.bytes.as_slice(), "")
-            .unwrap();
-        let labels = labels(display.as_slice());
-        assert!(labels.contains(&enter));
-        assert!(!labels.iter().any(|label| label.ends_with("= Space")));
     }
 }
 
@@ -972,7 +982,8 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
         ("typing", 1, 0, 0, "a"),
         ("menu", 7, 2, 0, "Clear"),
         ("reference", 4, 257, 0, "B"),
-        ("help", 13, 9, 0, "Open"),
+        ("help back", 13, 0, 0, "Back"),
+        ("help enter", 13, 1, 0, "Enter"),
         ("mode", 0, 0, 1, "3 Trio"),
         ("host", 0, 0, 2, "6 USB"),
         ("uf2", 14, 3, 0, "Enter"),
@@ -992,6 +1003,12 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
         }
         let scene = guest.render(32, 128, &model, "a").unwrap();
         let bytes = scene.as_slice();
+        if screen == 13 {
+            assert_eq!(
+                masks(bytes)[0],
+                (if selection == 0 { 0b0101 } else { 0b1001 }, true)
+            );
+        }
         assert!(
             labels(bytes).contains(&expected),
             "{name} {:?}",

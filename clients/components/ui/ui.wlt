@@ -310,11 +310,11 @@ Def display-mnemonic Fn {cell: u16}
 Def display-help-entry-count The s64 10
 Def display-host-help-index The s64 12
 
-Def display-help-entry Fn {index: s64 wide: bool}
+Def display-help-entry Fn {index: s64}
   Match index [
-    (8 display-entry-row(If wide "Escape goes back" "Back" [259]))
-    (9 display-entry-row(If wide "Return opens" "Open" [273]))
-    (_ display-navigation-entry(min(7 index)))]
+    (0 display-entry-row("Back" [259]))
+    (1 display-entry-row("Enter" [273]))
+    (_ display-navigation-entry(sub(index 2)))]
 
 Def display-host-help-lines The list(string) ["Braille menu" "T for Target" "Up / Down" "Return picks"]
 Def display-touch-instructions The list(string) ["Swipe to move" "Tap to select" "Hold to go back"]
