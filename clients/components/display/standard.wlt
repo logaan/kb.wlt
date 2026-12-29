@@ -1,5 +1,41 @@
 Package "kb:braille-display@0.1.0"
 
+Def display-header-h Fn {w: s64} If display-wide(w) 40 25
+Def display-footer-h Fn {w: s64} If display-wide(w) 34 25
+Def display-menu-row-h Fn {w: s64} If display-wide(w) 34 23
+
+Def renderer-columns Fn {section: s64 w: s64}
+  If lt(section 4) If display-wide(w) 4 3 1
+
+Def display-reference-row-h Fn {section: s64 w: s64}
+  If display-wide(w) 35 If ge(section 6) 44 24
+
+Def display-row-space Fn {w: s64 h: s64}
+  sub(h add(add(display-header-h(w) display-footer-h(w)) 6))
+
+Def display-reference-rows Fn {section: s64 w: s64 h: s64}
+  If lt(section 4) 4
+    Let {legend: If ge(section 6) display-footer-h(w) 0}
+      max(1 min(6 div(sub(display-row-space(w h) legend) display-reference-row-h(section w))))
+
+Def renderer-page Fn {section: s64 w: s64 h: s64}
+  mul(renderer-columns(section w) display-reference-rows(section w h))
+
+Def display-menu-preview-h Fn {screen: u8} If eq(screen 8) 50 0
+
+Def display-menu-list-row-h Fn {screen: u8 w: s64 h: s64 host-switch: bool}
+  If If eq(screen 2) true eq(screen 6)
+    If If display-wide(w) true host-switch
+      div(display-row-space(w h) display-menu-count(screen host-switch))
+      display-menu-row-h(w)
+    display-menu-row-h(w)
+
+Def renderer-menu-rows Fn {screen: u8 w: s64 h: s64 host-switch: bool}
+  Let {available: sub(display-row-space(w h) display-menu-preview-h(screen))}
+    max(1 min(If eq(screen 15) 4 8 div(available display-menu-list-row-h(screen w h host-switch))))
+
+Def renderer-help-rows The s64 4
+
 Def display-body-h Fn {w: s64} If display-wide(w) 31 22
 Def display-font-size Fn {w: s64 size: u8}
   If display-wide(w) Match size [(1 36) (2 48) (_ 28)]
@@ -203,7 +239,7 @@ Def display-home Fn {w: s64 h: s64 model: list(u8)}
        left: If wide add(div(w 5) 4) div(w 4)
        right: sub(w left)
        frame: If gt(selection 6)
-         display-centered(display-empty 0 w If wide 37 14 1 0 If wide "Awaiting Toucan" "No target" w)
+         display-centered(display-empty 0 w If wide 37 14 1 0 If wide "Awaiting target" "No target" w)
          Let {frame: display-centered(display-empty 0 w If wide 20 2 1 1 target w)}
            display-centered(frame 0 w If wide 62 27 1 0 status w)
        frame: display-home-signal(frame mid If wide 95 53 eq(connection 3))
@@ -304,15 +340,6 @@ Def display-typing Fn {w: s64 h: s64 model: list(u8) detail: string}
       Let {inset: div(sub(sub(large-height large-descent) sub(body-height body-descent)) 2)}
         display-centered(frame 0 w add(preview-y inset) 1 0 detail w)
 
-Def display-mnemonic Fn {cell: u16}
-  Match rem(to-s64(cell) 256) [
-    (1 "a") (3 "b") (9 "c") (25 "d") (17 "e") (11 "f")
-    (27 "g") (19 "h") (10 "i") (26 "j") (5 "k") (7 "l")
-    (13 "m") (29 "n") (21 "o") (15 "p") (31 "q") (23 "r")
-    (14 "s") (30 "t") (37 "u") (39 "v") (58 "w") (45 "x")
-    (61 "y") (53 "z")
-    (_ "")]
-
 Def display-selection Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 wide: bool}
   display-box(frame If wide The u8 1 The u8 2 x y w h 8 3)
 
@@ -393,9 +420,9 @@ Def display-heading Fn {frame: display-frame w: s64 title: string}
 Def display-grid Fn {w: s64 h: s64 model: list(u8) selected: s64}
   Let {section: div(selected 256)
        index: rem(selected 256)
-       cols: display-reference-cols(section display-wide(w))
+       cols: renderer-columns(section w)
        rows: display-reference-rows(section w h)
-       page: display-reference-page(section w h)
+       page: renderer-page(section w h)
        start: mul(div(index page) page)
        count: min(page max(0 sub(display-section-length(section) start)))
        cell-w: div(sub(w 8) cols)
@@ -436,7 +463,7 @@ Def display-detail Fn {w: s64 h: s64 model: list(u8) selected: s64}
 
 Def display-menu-list Fn {frame: display-frame screen: u8 w: s64 h: s64 selected: s64 flags: u8}
   Let {host-switch: display-bit(flags 32)
-       rows: display-menu-rows(screen w h host-switch)
+       rows: renderer-menu-rows(screen w h host-switch)
        start: mul(div(selected rows) rows)
        count: min(rows max(0 sub(display-menu-count(screen host-switch) start)))
        wide: display-wide(w)
@@ -452,19 +479,18 @@ Def display-menu-list Fn {frame: display-frame screen: u8 w: s64 h: s64 selected
       frame range(0 count))
 
 Def display-triggers Fn {frame: display-frame w: s64 y: s64 model: list(u8)}
-  Let {offset: add(15 mul(2 min(to-s64(display-get(model 10 0)) 7)))
-       count: min(to-s64(display-get(model offset 0)) 4)}
+  Let {cells: display-trigger-cells(model) count: len(cells)}
     If eq(count 0) frame
       Let {stride: min(28 div(sub(w 12) count))
            start: div(sub(w mul(count stride)) 2)}
         fold(Fn {acc: display-frame index: s64}
           display-dots(acc add(start mul(index stride)) y min(19 sub(stride 2)) 30
-            display-get-wide(model add(add(offset 1) mul(2 index))))
+            get(cells index))
           frame range(0 count))
 
 Def display-bootloader Fn {w: s64 h: s64 model: list(u8) selected: s64}
   Let {wide: display-wide(w)
-       frame: display-heading(display-empty w If wide "UF2 Bootloader" "UF2 Loader")
+       frame: display-heading(display-empty w display-menu-title(14 wide))
        top: add(display-header-h(w) 3)
        row-h: If wide 32 22
        available: display-get(model 15 0)
@@ -472,14 +498,14 @@ Def display-bootloader Fn {w: s64 h: s64 model: list(u8) selected: s64}
        frame: fold(Fn {acc: display-frame index: s64}
          Let {y: add(top mul(index row-h))
               acc: If eq(index selected) display-selection(acc 1 y sub(w 2) sub(row-h 1) wide) acc
-              label: get(The list(string) ["Left half" "Right half" "Prospector" "Enter UF2"] index)
+              label: display-menu-label(14 index false wide)
               text-y: add(y div(sub(row-h display-body-h(w)) 2))
               acc: display-text(acc 8 text-y 1 0 label)}
            If eq(index 3) acc
              Let {device: get(The list(s64) [1 2 4] index)
                   online: display-bit(available device)
                   chosen: display-bit(devices device)
-                  status: If chosen "Selected" If online "Ready" "Unavailable"
+                  status: display-boot-status(model index)
                   marker-x: sub(w 22)
                   marker-y: add(y 3)}
                If wide display-text(acc sub(w add(8 display-text-width(status w 3))) text-y 1 3 status)
@@ -488,13 +514,7 @@ Def display-bootloader Fn {w: s64 h: s64 model: list(u8) selected: s64}
                    If chosen display-box(acc 1 add(marker-x 4) add(marker-y 4) 8 8 1 1) acc
                  display-text(acc add(marker-x 2) text-y 1 3 "X")
          frame range(0 4))
-       notice: Match display-get(model 17 0) [
-         (1 If wide "Select devices first" "Pick devices")
-         (2 If wide "Device unavailable" "Unavailable")
-         (3 "UF2 requested")
-         (4 If wide "Some requests failed" "Some failed")
-         (5 If wide "UF2 request failed" "Request failed")
-         (_ "")]
+       notice: display-screen-notice(14 model selected wide)
        frame: If eq(len(notice) 0) frame
          display-text(frame 8 sub(h add(add(display-footer-h(w) display-body-h(w)) 3)) 1 3 notice)}
     display-bar(frame w h 14)
@@ -502,7 +522,7 @@ Def display-bootloader Fn {w: s64 h: s64 model: list(u8) selected: s64}
 Def display-menu Fn {screen: u8 w: s64 h: s64 model: list(u8) selected: s64 detail: string}
   Let {flags: display-get(model 7 0)
        wide: display-wide(w)
-       frame: display-heading(display-empty w display-menu-title(screen w))
+       frame: display-heading(display-empty w display-menu-title(screen wide))
        bar: display-footer-h(w)
        top: add(display-header-h(w) 7)
        step: add(display-body-h(w) 4)
@@ -516,19 +536,14 @@ Def display-menu Fn {screen: u8 w: s64 h: s64 model: list(u8) selected: s64 deta
                   button-y: add(top mul(step 3))
                   frame: display-selection(frame 1 button-y sub(w 2) step wide)}
               display-text(frame 8 add(button-y 2) 1 0 If wide "UF2 Bootloader" "UF2 loader"))
-         (11 Let {count: display-get(model 14 0) captured: display-get(model 13 0)
-                  frame: display-text(frame 8 top 1 0
-                    str-cat(to-string(min(count add(captured 1))) " of " to-string(count)))}
+         (11 Let {frame: display-text(frame 8 top 1 0 display-capture-progress(model))}
                display-triggers(frame w add(top step) model))
          (12 If eq(len(detail) 0) frame
                Let {end: sub(h add(bar 17))}
                  display-line-text(frame w div(end 2) end div(mul(end 3) 4)
                    detail display-text-width(detail w 0)))
          (_ display-menu-list(frame screen w h selected flags))]
-       notice-id: display-get(model 11 0)
-       notice: If If eq(screen 7) eq(notice-id 10) false
-         If eq(selected 2) "Clear queued" "Retry queued"
-         display-notice(notice-id)
+       notice: display-screen-notice(screen model selected wide)
        settings-notice: If eq(screen 7) gt(len(notice) 0) false
        notice-y: sub(h If settings-notice bar mul(2 bar))
        frame: If eq(len(notice) 0) frame
@@ -539,32 +554,29 @@ Def display-touch-help Fn {w: s64 h: s64}
   Let {frame: display-heading(display-empty w "Touch Help")
        top: add(display-header-h(w) 8)
        step: add(display-body-h(w) 4)
-       frame: display-text(frame 8 top 1 0 "Swipe to move")
-       frame: display-text(frame 8 add(top step) 1 0 "Tap to select")}
-    display-text(frame 8 add(top mul(step 2)) 1 0 "Hold to go back")
+       frame: display-text(frame 8 top 1 0 get(display-touch-instructions 0))
+       frame: display-text(frame 8 add(top step) 1 0 get(display-touch-instructions 1))}
+    display-text(frame 8 add(top mul(step 2)) 1 0 get(display-touch-instructions 2))
 
 Def display-host-help Fn {w: s64 h: s64}
   Let {frame: display-heading(display-empty w "Host Target")
        top: add(display-header-h(w) 6)
        step: add(display-body-h(w) 2)
-       frame: display-text(frame 7 top 1 0 "Braille menu")
-       frame: display-text(frame 7 add(top step) 1 0 "T for Target")
-       frame: display-text(frame 7 add(top mul(step 2)) 1 0 "Up / Down")
-       frame: display-text(frame 7 add(top mul(step 3)) 1 0 "Return picks")}
+       frame: display-text(frame 7 top 1 0 get(display-host-help-lines 0))
+       frame: display-text(frame 7 add(top step) 1 0 get(display-host-help-lines 1))
+       frame: display-text(frame 7 add(top mul(step 2)) 1 0 get(display-host-help-lines 2))
+       frame: display-text(frame 7 add(top mul(step 3)) 1 0 get(display-host-help-lines 3))}
     display-bar(frame w h 13)
 
 Def display-help Fn {w: s64 h: s64 selected: s64}
   Let {frame: display-heading(display-empty w "Help")
-       start: mul(div(min(selected sub(display-help-entry-count 1)) display-help-rows) display-help-rows)
-       count: min(display-help-rows sub(display-help-entry-count start))
+       start: mul(div(min(selected sub(display-help-entry-count 1)) renderer-help-rows) renderer-help-rows)
+       count: min(renderer-help-rows sub(display-help-entry-count start))
        top: add(display-header-h(w) 4)
-       row-h: div(sub(h add(top mul(2 display-footer-h(w)))) display-help-rows)
+       row-h: div(sub(h add(top mul(2 display-footer-h(w)))) renderer-help-rows)
        frame: fold(Fn {acc: display-frame i: s64}
          Let {index: add(start i)
-              entry: Match index [
-                (8 display-entry-row(If display-wide(w) "Escape goes back" "Esc Back" [259]))
-                (9 display-entry-row(If display-wide(w) "Return opens" "Ret opens" [273]))
-                (_ display-navigation-entry(index))]}
+              entry: display-help-entry(index display-wide(w))}
            Match entry [({label: label cells: cells mnemonic: mnemonic}
              Let {y: add(top mul(i row-h))
                   dot-w: If display-wide(w) 18 12
@@ -573,26 +585,38 @@ Def display-help Fn {w: s64 h: s64 selected: s64}
          frame range(0 count))}
     display-bar(frame w h 13)
 
-Def display-main Fn {width: u16 height: u16 model: list(u8) detail: string}
-  Let {w: display-width(width) h: display-height(height)
-       screen: display-get(model 0 0)
-       selected: to-s64(display-get-wide(model 1))
-       frame: Match screen [
-         (0 display-home(w h model))
-         (1 display-typing(w h model detail))
-         (4 display-grid(w h model selected))
-         (5 display-detail(w h model selected))
-         (13 If If ge(selected display-host-help-index) display-bit(display-get(model 7 0) 32) false
-               display-host-help(w h)
-               display-help(w h selected))
-         (14 display-bootloader(w h model selected))
-         (18 display-touch-help(w h))
-         (_ display-menu(screen w h model selected detail))]}
-    Match frame [({commands: commands labels: labels} tuple2(commands labels))]
+Def display-shortcuts Fn {screen: u8 w: s64 h: s64 model: list(u8)}
+  Let {choices: display-shortcut-choices(screen model)
+       current: display-shortcut-current(screen model)
+       wide: display-wide(w)
+       frame: display-heading(display-empty w display-menu-title(screen wide))
+       top: add(display-header-h(w) 3)
+       step: div(display-row-space(w h) If gt(len(choices) 4) 3 4)
+       cols: If gt(len(choices) 4) 2 1
+       span: div(w cols)
+       frame: fold(Fn {acc: display-frame i: s64}
+         Let {choice: get(choices i)
+              x: mul(rem(i cols) span)
+              y: add(top mul(div(i cols) step))
+              acc: If eq(choice current) display-selection(acc add(x 1) y sub(span 2) sub(step 1) wide) acc}
+           display-centered(acc x span add(y div(sub(step display-body-h(w)) 2)) 1 0
+             display-shortcut-label(screen choice) w)
+         frame range(0 len(choices)))}
+    display-centered(frame 0 w sub(h display-footer-h(w)) 1 0 display-shortcut-back w)
 
-Export {iface: "kb:firmware/display@0.1.0"
-        name: render
-        params: {width: u16 height: u16 model: list(u8) detail: string}
-        result: tuple(list(command) list(string))}
-Def render Fn {width: u16 height: u16 model: list(u8) detail: string}
-  display-main(width height model detail)
+Def renderer-frame Fn {screen: u8 selected: s64 model: list(u8) detail: string width: u16 height: u16}
+  Let {w: display-width(width) h: display-height(height)}
+    Match screen [
+      (0 display-home(w h model))
+      (16 display-home(w h model))
+      (1 display-typing(w h model detail))
+      (4 display-grid(w h model selected))
+      (5 display-detail(w h model selected))
+      (13 If If ge(selected display-host-help-index) display-bit(display-get(model 7 0) 32) false
+            display-host-help(w h)
+            display-help(w h selected))
+      (14 display-bootloader(w h model selected))
+      (18 display-touch-help(w h))
+      (19 display-shortcuts(screen w h model))
+      (20 display-shortcuts(screen w h model))
+      (_ display-menu(screen w h model selected detail))]

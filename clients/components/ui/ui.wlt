@@ -1,48 +1,6 @@
 Package "kb:braille-display@0.1.0"
 
-DefType command {opcode: u8 x: u16 y: u16 w: u16 h: u16 first: u8 second: u8 third: u8}
-DefType display-frame {commands: list(command) labels: list(string)}
 DefType display-entry {label: string cells: list(u16) mnemonic: string}
-
-Def display-empty {commands: The list(command) [] labels: The list(string) []}
-
-Def display-box Fn {frame: display-frame opcode: u8 x: s64 y: s64 w: s64 h: s64 color: u8 radius: u8}
-  Match frame [({commands: commands labels: labels}
-    {commands: push(commands {opcode: opcode x: to-u16(x) y: to-u16(y)
-                              w: to-u16(w) h: to-u16(h) first: color second: radius third: 0})
-     labels: labels})]
-
-Def display-text Fn {frame: display-frame x: s64 y: s64 color: u8 size: u8 text: string}
-  Match frame [({commands: commands labels: labels}
-    {commands: push(commands {opcode: 3 x: to-u16(x) y: to-u16(y)
-                              w: 0 h: 0 first: color second: size third: to-u8(len(labels))})
-     labels: push(labels text)})]
-
-Def display-dot-bit Fn {cell: s64 from: s64 to: s64}
-  mul(rem(div(cell from) 2) to)
-
-Def display-dot-mask Fn {cell: s64}
-  Let {row-one: add(display-dot-bit(cell 1 1) display-dot-bit(cell 8 2))
-       row-two: add(display-dot-bit(cell 2 4) display-dot-bit(cell 16 8))
-       row-three: add(display-dot-bit(cell 4 16) display-dot-bit(cell 32 32))
-       row-four: mul(rem(div(cell 64) 4) 64)}
-    to-u8(add(add(row-one row-two) add(row-three row-four)))
-
-Def display-colored-dot-grid Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16 extra-gap: bool color: u8}
-  Let {bits: to-s64(cell)
-       style: add(to-s64(color) If eq(rem(div(bits 256) 2) 1) 128 0)}
-    Match frame [({commands: commands labels: labels}
-      {commands: push(commands {opcode: 4 x: to-u16(x) y: to-u16(y)
-                                w: to-u16(w) h: to-u16(h)
-                                first: display-dot-mask(bits)
-                                second: to-u8(add(style If extra-gap 64 0)) third: 66})
-       labels: labels})]
-
-Def display-dot-grid Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16 extra-gap: bool}
-  display-colored-dot-grid(frame x y w h cell extra-gap If ge(cell 256) The u8 4 The u8 3)
-
-Def display-dots Fn {frame: display-frame x: s64 y: s64 w: s64 h: s64 cell: u16}
-  display-dot-grid(frame x y w h cell false)
 
 Def display-get Fn {model: list(u8) index: s64 fallback: u8}
   If lt(index len(model)) get(model index) fallback
@@ -55,30 +13,10 @@ Def display-bit Fn {flags: u8 bit: s64}
 
 DefType viewport {width: u16 height: u16 host-switch: bool}
 
-Def display-width Fn {width: u16} to-s64(max(128 width))
-Def display-height Fn {height: u16} to-s64(max(144 height))
-Def display-wide Fn {w: s64} ge(w 220)
-Def display-header-h Fn {w: s64} If display-wide(w) 40 25
-Def display-footer-h Fn {w: s64} If display-wide(w) 34 25
-Def display-menu-row-h Fn {w: s64} If display-wide(w) 34 23
-Def display-line Fn {frame: display-frame x: s64 y: s64 end-x: s64 end-y: s64 color: u8 width: u8}
-  Match frame [({commands: commands labels: labels}
-    {commands: push(commands {opcode: 5 x: to-u16(x) y: to-u16(y) w: to-u16(end-x) h: to-u16(end-y)
-                              first: color second: width third: 0})
-     labels: labels})]
-
-Def display-arc Fn {frame: display-frame x: s64 y: s64 radius: u16 start: u16 sweep: u8 color: u8 width: u8}
-  Match frame [({commands: commands labels: labels}
-    {commands: push(commands {opcode: 6 x: to-u16(x) y: to-u16(y) w: radius h: start
-                              first: color second: width third: sweep})
-     labels: labels})]
-
 Def display-target-label Fn {target: u8}
   Match target [
     (0 "Prospector") (1 "BT 1") (2 "BT 2") (3 "BT 3") (4 "BT 4") (5 "BT 5") (6 "USB")
     (_ "No target")]
-
-DefType display-wrapped {lines: list(string) pending: string used: s64}
 
 Def display-section-count The s64 8
 
@@ -293,40 +231,27 @@ Def display-reference-entry Fn {section: s64 index: s64 ueb: bool}
     (7 display-shortform(index))
     (_ display-entry-row("" []))]
 
-Def display-reference-cols Fn {section: s64 wide: bool}
-  If lt(section 4) If wide 4 3 1
-
-Def display-reference-row-h Fn {section: s64 w: s64}
-  If display-wide(w) 35 If ge(section 6) 44 24
-
-Def display-row-space Fn {w: s64 h: s64}
-  sub(h add(add(display-header-h(w) display-footer-h(w)) 6))
-
-Def display-reference-rows Fn {section: s64 w: s64 h: s64}
-  If lt(section 4) 4
-    Let {legend: If ge(section 6) display-footer-h(w) 0}
-      max(1 min(6 div(sub(display-row-space(w h) legend) display-reference-row-h(section w))))
-
-Def display-reference-page Fn {section: s64 w: s64 h: s64}
-  mul(display-reference-cols(section display-wide(w)) display-reference-rows(section w h))
-
 Def display-menu-count Fn {screen: u8 host-switch: bool}
   Match screen [(2 If host-switch 5 4) (3 display-section-count) (6 If host-switch 5 4)
     (7 If host-switch 4 3) (8 12) (10 6) (14 4) (15 7) (17 3) (_ 0)]
 
-Def display-menu-title Fn {screen: u8 w: s64}
+Def display-menu-title Fn {screen: u8 wide: bool}
   Match screen [
     (2 "Braille Menu")
     (3 "Reference")
     (6 "Main Menu")
-    (7 If display-wide(w) "Configuration" "Settings")
+    (7 If wide "Configuration" "Settings")
     (8 "Bindings")
     (9 "Debug")
     (10 "Edit Binding")
-    (11 If display-wide(w) "Capture Chord" "Capture")
+    (11 If wide "Capture Chord" "Capture")
     (12 "Expansion")
     (13 "Help")
+    (14 If wide "UF2 Bootloader" "UF2 Loader")
     (15 "Host Target")
+    (18 "Touch Help")
+    (19 "Mode")
+    (20 "Host")
     (17 "Prospector")
     (_ "")]
 
@@ -348,6 +273,7 @@ Def display-menu-label Fn {screen: u8 index: s64 ueb: bool wide: bool}
       (4 If wide "Edit expansion" "Edit text")
       (5 If wide "Delete binding" "Delete")
       (_ "")])
+    (14 get(The list(string) ["Left half" "Right half" "Prospector" "Enter UF2"] min(3 index)))
     (15 display-target-label(to-u8(index)))
     (17 get(The list(string) ["Reference" "Debug" "Touch Help"] index))
     (_ Match index [
@@ -357,19 +283,6 @@ Def display-menu-label Fn {screen: u8 index: s64 ueb: bool wide: bool}
       (3 "(D)ebug")
       (4 "(T)arget")
       (_ "")])]
-
-Def display-menu-preview-h Fn {screen: u8} If eq(screen 8) 50 0
-
-Def display-menu-list-row-h Fn {screen: u8 w: s64 h: s64 host-switch: bool}
-  If If eq(screen 2) true eq(screen 6)
-    If If display-wide(w) true host-switch
-      div(display-row-space(w h) display-menu-count(screen host-switch))
-      display-menu-row-h(w)
-    display-menu-row-h(w)
-
-Def display-menu-rows Fn {screen: u8 w: s64 h: s64 host-switch: bool}
-  Let {available: sub(display-row-space(w h) display-menu-preview-h(screen))}
-    max(1 min(If eq(screen 15) 4 8 div(available display-menu-list-row-h(screen w h host-switch))))
 
 Def display-notice Fn {notice: u8}
   Match notice [
@@ -385,10 +298,75 @@ Def display-notice Fn {notice: u8}
     (10 "Queued")
     (_ "")]
 
-Def display-help-rows The s64 4
+Def display-mnemonic Fn {cell: u16}
+  Match rem(to-s64(cell) 256) [
+    (1 "a") (3 "b") (9 "c") (25 "d") (17 "e") (11 "f")
+    (27 "g") (19 "h") (10 "i") (26 "j") (5 "k") (7 "l")
+    (13 "m") (29 "n") (21 "o") (15 "p") (31 "q") (23 "r")
+    (14 "s") (30 "t") (37 "u") (39 "v") (58 "w") (45 "x")
+    (61 "y") (53 "z")
+    (_ "")]
+
 Def display-help-entry-count The s64 10
-Def display-host-help-index
-  mul(div(add(display-help-entry-count sub(display-help-rows 1)) display-help-rows) display-help-rows)
+Def display-host-help-index The s64 12
+
+Def display-help-entry Fn {index: s64 wide: bool}
+  Match index [
+    (8 display-entry-row(If wide "Escape goes back" "Back" [259]))
+    (9 display-entry-row(If wide "Return opens" "Open" [273]))
+    (_ display-navigation-entry(min(7 index)))]
+
+Def display-host-help-lines The list(string) ["Braille menu" "T for Target" "Up / Down" "Return picks"]
+Def display-touch-instructions The list(string) ["Swipe to move" "Tap to select" "Hold to go back"]
+
+Def display-boot-status Fn {model: list(u8) index: s64}
+  Let {device: get(The list(s64) [1 2 4] min(2 index))}
+    If display-bit(display-get(model 16 0) device) "Selected"
+    If display-bit(display-get(model 15 0) device) "Ready" "Unavailable"
+
+Def display-screen-notice Fn {screen: u8 model: list(u8) selected: s64 wide: bool}
+  If eq(screen 14)
+    Match display-get(model 17 0) [
+      (1 If wide "Select devices first" "Pick devices")
+      (2 If wide "Device unavailable" "Unavailable")
+      (3 "UF2 requested")
+      (4 If wide "Some requests failed" "Some failed")
+      (5 If wide "UF2 request failed" "Request failed")
+      (_ "")]
+    Let {notice: display-get(model 11 0)}
+      If If eq(screen 7) eq(notice 10) false
+        If eq(selected 2) "Clear queued" "Retry queued"
+        display-notice(notice)
+
+Def display-capture-progress Fn {model: list(u8)}
+  Let {count: display-get(model 14 0) captured: display-get(model 13 0)}
+    str-cat(to-string(min(count add(captured 1))) " of " to-string(count))
+
+Def display-trigger-cells Fn {model: list(u8)}
+  Let {offset: add(15 mul(2 min(to-s64(display-get(model 10 0)) 7)))}
+    map(Fn {i: s64} display-get-wide(model add(add(offset 1) mul(2 i)))
+      range(0 min(4 to-s64(display-get(model offset 0)))))
+
+Def display-mode-label Fn {mode: u8}
+  Match mode [(1 "Solo") (2 "Duo") (_ "Trio")]
+
+Def display-shortcut-choices Fn {screen: u8 model: list(u8)}
+  If eq(screen 20) The list(s64) [1 2 3 4 5 6]
+    Let {modes: display-get(model 11 7)
+         choices: If display-bit(modes 1) The list(s64) [1] The list(s64) []
+         choices: If display-bit(modes 2) push(choices 2) choices
+         choices: If display-bit(modes 4) push(choices 3) choices}
+      If display-bit(display-get(model 7 0) 32) push(choices 4) choices
+
+Def display-shortcut-label Fn {screen: u8 choice: s64}
+  Let {label: If eq(screen 20) display-target-label(to-u8(choice))
+         If eq(choice 4) "Host" display-mode-label(to-u8(choice))}
+    str-cat(to-string(choice) " " label)
+
+Def display-shortcut-current Fn {screen: u8 model: list(u8)}
+  If eq(screen 20) add(1 to-s64(display-get-wide(model 1))) to-s64(display-get(model 12 3))
+
+Def display-shortcut-back "8 Back"
 
 Def display-result Fn {screen: u8 selected: u16 action: u8}
   to-u32(add(add(to-s64(screen) mul(to-s64(selected) 256)) mul(to-s64(action) 16777216)))
@@ -472,8 +450,8 @@ Def display-letter-index Fn {cell: u16 fallback: s64}
 Def display-reference-move Fn {screen: u8 selected: u16 command: s64 cell: u16 w: s64 h: s64}
   Let {section: min(div(to-s64(selected) 256) sub(display-section-count 1)) index: rem(to-s64(selected) 256)
        last: sub(display-section-length(section) 1)
-       cols: If If eq(w 32) true eq(screen 5) 1 display-reference-cols(section display-wide(w))
-       page: If If eq(w 32) true eq(screen 5) 1 display-reference-page(section w h)
+       cols: If eq(screen 5) 1 renderer-columns(section w)
+       page: If eq(screen 5) 1 renderer-page(section w h)
        moved: Match command [
          (1 sub(index 1)) (2 add(index 1))
          (3 sub(index cols)) (4 add(index cols))
@@ -491,7 +469,7 @@ Def display-help-move Fn {selected: u16 command: s64 cell: u16 host-switch: bool
   Let {last-entry: sub(display-help-entry-count 1)
        last: If host-switch display-host-help-index last-entry
        current: to-s64(selected)
-       page: display-help-rows
+       page: renderer-help-rows
        next: If eq(cell 29) add(current page)
              If eq(cell 15) sub(current page)
              Match command [
@@ -528,7 +506,7 @@ Def navigate-action Fn {screen: u8 selected: u16 action: navigation view: viewpo
 
 Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: viewport}
   Match view [({width: width height: height host-switch: host-switch}
-  Let {w: If eq(width 32) 32 display-width(width) h: display-height(height)
+  Let {w: to-s64(width) h: to-s64(height)
        shortcut: display-menu-shortcut(cell)
        editor: If eq(screen 11) true eq(screen 12)}
     If lt(screen 2)
@@ -551,4 +529,13 @@ Def display-navigate Fn {screen: u8 selected: u16 command: s64 cell: u16 view: v
     If eq(command 10) display-menu-open(screen selected)
     If eq(cell 29) display-menu-move(screen selected 2 1 host-switch)
     If eq(cell 15) display-menu-move(screen selected 1 1 host-switch)
-      display-menu-move(screen selected command If eq(w 32) 1 display-menu-rows(screen w h host-switch) host-switch))]
+      display-menu-move(screen selected command renderer-menu-rows(screen w h host-switch) host-switch))]
+Export {iface: "kb:firmware/display@0.1.0"
+        name: render
+        params: {width: u16 height: u16 model: list(u8) detail: string}
+        result: tuple(list(command) list(string))}
+Def render Fn {width: u16 height: u16 model: list(u8) detail: string}
+  Let {screen: display-get(model 0 0)
+       selected: to-s64(display-get-wide(model 1))
+       frame: renderer-frame(screen selected model detail width height)}
+    Match frame [({commands: commands labels: labels} tuple2(commands labels))]
