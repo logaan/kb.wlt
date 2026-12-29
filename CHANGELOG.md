@@ -21,6 +21,8 @@
 
 ### Changed
 
+- Firmware builds check nested stack usage before creating UF2s. On macOS, flashing the Toucan left half checks for a USB keyboard restart when the bootloader port is identifiable.
+
 - Both keyboards share Braille menus, navigation, and typing previews. Each display sizes its own pages. In Toucan Braille mode, tap the two middle keys of the right top row together to open the shortcut picker. Paintbrush halves can enter their local bootloader from the menu when hosting.
 
 - The Toucan left home screen shows the menu chord in a single-line black footer beneath the connection and battery indicators.

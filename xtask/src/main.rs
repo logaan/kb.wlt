@@ -1,5 +1,6 @@
 mod install_kit;
 mod probe;
+mod stack;
 
 use kb_component_build::{
     Contract, compile_with_renderer,
@@ -226,12 +227,14 @@ fn build(name: &str, options: &[String]) -> Result {
 }
 
 fn convert(elf: impl AsRef<Path>, output: impl AsRef<Path>, base: u32, end: u32) -> Result {
+    let elf = elf.as_ref();
     let bytes = fs::read(elf)?;
     let firmware = FirmwareImage::from_elf_with_limit(&bytes, base, end)?;
     let reserve = xtask::ram_reserve(&bytes)?;
     if reserve < 16 * 1024 {
         return Err(format!("firmware leaves {reserve} bytes of RAM for the native stack; at least 16384 are required").into());
     }
+    let peak = stack::verify(elf, reserve)?;
     let output = output.as_ref();
     if let Some(parent) = output
         .parent()
@@ -241,7 +244,7 @@ fn convert(elf: impl AsRef<Path>, output: impl AsRef<Path>, base: u32, end: u32)
     }
     fs::write(output, firmware.uf2_with_limit(end)?)?;
     println!(
-        "{}: {} flash bytes at {base:#x}; {reserve} bytes native RAM reserve",
+        "{}: {} flash bytes at {base:#x}; {reserve} bytes native RAM reserve, {peak} bytes estimated direct-call stack",
         output.display(),
         firmware.data.len()
     );

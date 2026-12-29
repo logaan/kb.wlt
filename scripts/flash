@@ -137,6 +137,10 @@ CHECK
     esac
     boot_port=$(ioreg -p IOUSB -w0 | sed -n 's/.*+-o nice!nano[^@]*@\([[:xdigit:]]*\) .*/\1/p')
   fi
+elif [[ ${image##*/} == toucan-left.uf2 && $(uname -s) == Darwin ]] &&
+     command -v hidutil >/dev/null 2>&1 && grep -Eqi '^Board-ID:.*SeeedXiao' "$volume/INFO_UF2.TXT"; then
+  application_pid=0xcafd
+  boot_port=$(ioreg -p IOUSB -w0 | sed -n 's/.*+-o XIAO[^@]*@\([[:xdigit:]]*\) .*/\1/p')
 fi
 
 printf 'Board identified as nRF52840. Writing %s; this may take a moment...\n' "$image"
@@ -149,12 +153,12 @@ for ((i=0; i<30; i++)); do
       for ((j=0; j<10; j++)); do
         if hidutil list | awk -v pid="$application_pid" -v port="$location" \
           '$1 == "0xc0de" && $2 == pid && $3 == port && $4 == 1 && $5 == 6 { found=1 } END { exit !found }'; then
-          printf 'Confirmed: Paintbrush booted as a USB keyboard on the same port.\n'
+          printf 'Confirmed: %s booted as a USB keyboard on the same port.\n' "${image##*/}"
           exit 0
         fi
         sleep 1
       done
-      printf 'Bootloader disconnected, but the expected Paintbrush USB keyboard did not appear. Flash not confirmed.\n' >&2
+      printf 'Bootloader disconnected, but the expected USB keyboard did not appear. Flash not confirmed.\n' >&2
       exit 1
     fi
     if [[ "$written" == false ]]; then

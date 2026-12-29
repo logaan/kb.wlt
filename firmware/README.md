@@ -10,7 +10,7 @@ cargo xtask build toucan-prospector
 cargo xtask build paintbrush-prospector
 ```
 
-`cargo xtask build` compiles the selected Wavelet source, tests its typing and display interfaces with Wasmi, cross-builds firmware, and writes ELF, component, and UF2 outputs under `dist/`. `./scripts/build` regenerates the Wavelet components and builds exactly six images into `dist/release/`: left half, right half, and Prospector for each keyboard. It validates the target flash and native stack limits before replacing the UF2s and their SHA-256 checksums, preventing stale variants from leaking into a release. All current targets use `thumbv7em-none-eabihf`.
+`cargo xtask build` compiles the selected Wavelet source, tests its typing and display interfaces with Wasmi, cross-builds firmware, and writes ELF, component, and UF2 outputs under `dist/`. `./scripts/build` regenerates the Wavelet components and builds exactly six images into `dist/release/`: left half, right half, and Prospector for each keyboard. It validates the target flash and native stack limits before replacing the UF2s and their SHA-256 checksums, preventing stale variants from leaking into a release. The UF2 build uses Rust’s `llvm-tools-preview` to estimate the largest direct call chain and requires another 4096 bytes of headroom. Indirect calls, recursion and interrupts still require hardware testing. All current targets use `thumbv7em-none-eabihf`.
 
 ## Prospector display
 

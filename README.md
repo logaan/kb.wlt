@@ -19,6 +19,7 @@ Run commands from the repository root. Install Rust, the current Wavelet CLI, Bi
 
 ```sh
 rustup target add thumbv7em-none-eabihf
+rustup component add llvm-tools-preview
 ./scripts/test
 ./scripts/build
 ```
