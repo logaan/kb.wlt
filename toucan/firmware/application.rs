@@ -1,14 +1,13 @@
 use super::{braille_input, relay, right_link, route};
 use crate::{local_ui::LocalUi, usb_hid::Output};
 use kb_client_session::{
-    BOOTLOADER_LEFT, BOOTLOADER_PROSPECTOR, BOOTLOADER_RIGHT, Change, Links, Model, Navigation,
-    Session,
+    BOOTLOADER_LEFT, BOOTLOADER_PROSPECTOR, BOOTLOADER_RIGHT, Change, Links, Model, Session,
 };
 use kb_component_runtime::{Error, KeyboardComponent};
 use kb_core::{
     controls::Mode,
-    matrix_link::{BrailleSwitch, MenuChord, braille_keys, braille_transition_blocked},
-    pipeline::{Bounded, Input},
+    matrix_link::{BrailleSwitch, braille_keys, braille_transition_blocked},
+    pipeline::{Bounded, Input, KeyEvent, KeyState},
     report_state::ReportState,
     split::Layout,
     transport::{InputGate, can_enter_local_bootloader},
@@ -20,7 +19,6 @@ struct Base {
     reports: ReportState<42>,
     previous: u64,
     wake: Option<u32>,
-    menu: MenuChord,
 }
 
 impl Base {
@@ -30,7 +28,6 @@ impl Base {
             reports: ReportState::new(),
             previous: 0,
             wake: None,
-            menu: MenuChord::default(),
         }
     }
 
@@ -39,15 +36,28 @@ impl Base {
         client: &KeyboardComponent,
         keys: u64,
         now: u32,
-    ) -> Result<bool, Error> {
+    ) -> Result<(), Error> {
         if self.previous == keys && !self.wake.is_some_and(|at| now.wrapping_sub(at) as i32 >= 0) {
-            return Ok(false);
+            return Ok(());
         }
         let mut input = Input::<42>::tick(now);
-        let fired = self
-            .menu
-            .filter(keys, now, &mut input.events)
-            .map_err(|_| Error::InvalidReturn)?;
+        for position in 0..42 {
+            let bit = 1 << position;
+            if (self.previous ^ keys) & bit != 0 {
+                input
+                    .events
+                    .push(KeyEvent {
+                        position,
+                        state: if keys & bit != 0 {
+                            KeyState::Pressed
+                        } else {
+                            KeyState::Released
+                        },
+                        timestamp_ms: now,
+                    })
+                    .unwrap();
+            }
+        }
         let output = client.process::<64, 42, 42>(self.state.as_slice(), &input)?;
         let transformed = client
             .transform_output::<64, 42>(output.state.as_slice(), output.actions.as_slice())?;
@@ -56,26 +66,18 @@ impl Base {
             checked.apply(*action).map_err(|_| Error::InvalidReturn)?;
         }
         self.previous = keys;
-        self.wake = earliest(output.wake_at_ms, self.menu.deadline());
+        self.wake = output.wake_at_ms;
         self.state = transformed.state;
         let gate = route::connection();
         for action in transformed.actions.as_slice() {
             let update = self.reports.apply(*action).unwrap();
             for report in [Some(update.first), update.second].into_iter().flatten() {
                 if gate.ready() && !route::send(gate.generation(), Output::Held(report)).await {
-                    return Ok(fired);
+                    return Ok(());
                 }
             }
         }
-        Ok(fired)
-    }
-}
-
-fn earliest(a: Option<u32>, b: Option<u32>) -> Option<u32> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(if b.wrapping_sub(a) as i32 >= 0 { a } else { b }),
-        (Some(at), None) | (None, Some(at)) => Some(at),
-        (None, None) => None,
+        Ok(())
     }
 }
 
@@ -92,7 +94,6 @@ pub(super) async fn process_keys() {
     let mut base = Base::new();
     let mut braille = false;
     let mut touch_menu = false;
-    let mut chord_menu = false;
     let mut blocked = 0;
     let mut previous_keys = 0;
     let mut last_model = None;
@@ -140,7 +141,6 @@ pub(super) async fn process_keys() {
                 gate.acknowledge_generation(route::invalidate_pending_reports());
             }
         }
-        let menu_only = touch_menu || chord_menu;
         let next = switch.update(sample.now, input.keys);
         let transition = braille != next;
         let Some(guest) = client.as_mut() else {
@@ -149,11 +149,11 @@ pub(super) async fn process_keys() {
         let mut final_change = Ok(None);
         if transition {
             ui.controls = Default::default();
-            if braille && !menu_only {
+            if braille && !touch_menu {
                 final_change = app
                     .finish_momentary(input.keys.map(braille_keys), sample.now, guest)
                     .map(Some);
-            } else if !menu_only {
+            } else if !touch_menu {
                 app.cancel(0);
             }
             blocked |= braille_transition_blocked(next, previous_keys, keys);
@@ -163,11 +163,10 @@ pub(super) async fn process_keys() {
             braille = next;
         }
         previous_keys = keys;
-        let mut fired = false;
         if input.keys.is_some() || transition {
-            let result = if transition && !braille && !menu_only {
-                final_change.map(|change| (false, change))
-            } else if braille || menu_only {
+            let result = if transition && !braille && !touch_menu {
+                final_change
+            } else if braille || touch_menu {
                 braille_input::update(
                     &mut app,
                     &mut ui.controls,
@@ -176,11 +175,8 @@ pub(super) async fn process_keys() {
                     route::target(),
                     guest,
                 )
-                .map(|change| (false, change))
             } else {
-                base.process(guest, keys, sample.now)
-                    .await
-                    .map(|fired| (fired, None))
+                base.process(guest, keys, sample.now).await.map(|()| None)
             };
             match result {
                 Err(_) => {
@@ -189,55 +185,25 @@ pub(super) async fn process_keys() {
                     client.take();
                     continue;
                 }
-                Ok((chord, change)) => {
-                    fired = chord;
-                    if let Some(change) = change {
-                        apply_change(
-                            change,
-                            &mut app,
-                            &mut gate,
-                            keys,
-                            right_bootloader,
-                            dock_bootloader,
-                        )
-                        .await;
-                    }
+                Ok(Some(change)) => {
+                    apply_change(
+                        change,
+                        &mut app,
+                        &mut gate,
+                        keys,
+                        right_bootloader,
+                        dock_bootloader,
+                    )
+                    .await;
                 }
+                Ok(None) => {}
             }
         }
-        if fired {
-            let Ok(change) = app.navigate_action(Navigation::Enter, guest) else {
-                super::COMPONENT_FAILED.store(true, core::sync::atomic::Ordering::Relaxed);
-                route::invalidate_pending_reports();
-                client.take();
-                continue;
-            };
-            if change.reset {
-                base = Base::new();
-                gate.observe(route::connection().generation(), true, keys, true);
-            }
-            apply_change(
-                change,
-                &mut app,
-                &mut gate,
-                keys,
-                right_bootloader,
-                dock_bootloader,
-            )
-            .await;
-            chord_menu = app.menu_open();
-        }
-        if menu_only && !app.menu_open() {
+        if touch_menu && !app.menu_open() {
             blocked |= keys;
             touch_menu = false;
-            chord_menu = false;
         }
-        let mut model = display_model(
-            &mut ui,
-            &mut app,
-            &sample,
-            braille || touch_menu || chord_menu,
-        );
+        let mut model = display_model(&mut ui, &mut app, &sample, braille || touch_menu);
         if let Some(command) = relay::take_touch(model).filter(|_| ui.controls.screen() == 0) {
             let opening = !app.menu_open();
             let Ok(change) = app.navigate_action(command, guest) else {
