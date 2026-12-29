@@ -1,4 +1,4 @@
-use crate::{Scene, scene::Command};
+use crate::{Panel, Scene, scene::Command};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -50,7 +50,8 @@ fn lines(mut name: &str, portrait: bool, numbered: bool) -> impl Iterator<Item =
 }
 
 impl Page {
-    pub fn build(view: View, portrait: bool, cursor: u8, part: u8, names: [&str; 5]) -> Self {
+    pub fn build(view: View, panel: Panel, cursor: u8, part: u8, names: [&str; 5]) -> Self {
+        let portrait = panel == Panel::Oled;
         let stride = if portrait { 8 } else { 15 };
         let limit = if !portrait {
             5
@@ -128,17 +129,13 @@ fn text(scene: &mut Scene, x: u16, y: u16, color: u8, label: &[u8]) -> Option<()
     scene.append(label)
 }
 
-pub fn render(
-    bytes: &[u8],
-    model: &[u8],
-    detail: &str,
-    width: u16,
-    shortcut: bool,
-) -> Option<Scene> {
+pub fn render(bytes: &[u8], model: &[u8], detail: &str, panel: Panel) -> Option<Scene> {
+    let width = panel.dimensions().0;
+    let shortcut = model.first() == Some(&20);
     if model.len() != 48
         || model[17] != MAGIC
         || detail.len() != 48
-        || (!shortcut && !matches!(model[0], 0 | 15))
+        || !matches!(model[0], 0 | 15 | 20)
     {
         return Scene::from_bytes(bytes);
     }
@@ -306,7 +303,7 @@ pub fn render(
         }
         index = end;
     }
-    if shortcut {
+    if shortcut && portrait {
         text(&mut scene, 1, 108, 1, b"7 Next")?;
     }
     if home {
@@ -323,16 +320,25 @@ pub fn render(
     Some(scene)
 }
 
-#[cfg(all(test, feature = "lvgl-mip", feature = "paintbrush-oled"))]
+#[cfg(all(test, feature = "lvgl-mip", feature = "oled"))]
 mod tests {
     use super::*;
 
+    fn panel(width: u16) -> Panel {
+        match width {
+            32 => Panel::Oled,
+            144 => Panel::Mip,
+            280 => Panel::Tft,
+            _ => unreachable!(),
+        }
+    }
+
     fn scene(page: Page, width: u16, shortcut: bool) -> Scene {
         let mut model = [0; 48];
-        model[0] = if shortcut { 0 } else { 15 };
+        model[0] = if shortcut { 20 } else { 15 };
         model[17..].copy_from_slice(&page.bytes[..31]);
         let detail = core::str::from_utf8(&page.bytes[31..]).unwrap();
-        let view = render(&[], &model, detail, width, shortcut).unwrap();
+        let view = render(&[], &model, detail, panel(width)).unwrap();
         assert_eq!(Scene::from_bytes(view.as_bytes()), Some(view));
         view
     }
@@ -348,11 +354,14 @@ mod tests {
         ];
         for (width, view, top, bottom) in [
             (144, View::Menu, 27, 143),
+            (144, View::Shortcut, 27, 143),
+            (280, View::Menu, 42, 206),
+            (280, View::Shortcut, 42, 206),
             (32, View::Shortcut, 16, 106),
             (32, View::Menu, 16, 94),
         ] {
             for cursor in 1..=5 {
-                let page = Page::build(view, width == 32, cursor, 0, names);
+                let page = Page::build(view, panel(width), cursor, 0, names);
                 assert!(!page.more);
                 let display = scene(page, width, view == View::Shortcut);
                 let (y, end) = display
@@ -383,10 +392,10 @@ mod tests {
     fn pages_preserve_every_character_of_a_maximum_length_name() {
         let data = [b'W'; 248];
         let name = core::str::from_utf8(&data).unwrap();
-        for width in [32, 144] {
+        for width in [32, 144, 280] {
             let mut count = 0;
             for part in 0..20 {
-                let page = Page::build(View::Menu, width == 32, 2, part, [name; 5]);
+                let page = Page::build(View::Menu, panel(width), 2, part, [name; 5]);
                 let display = scene(page, width, false);
                 count += display.as_bytes().iter().filter(|b| **b == b'W').count();
                 if !page.more {

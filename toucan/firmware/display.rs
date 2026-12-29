@@ -4,7 +4,7 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal}
 use embassy_time::{Duration, Timer, with_timeout};
 use kb_display::{
     Scene,
-    toucan_display::{TRANSFER_BYTES, clear_command, encode_scene, idle_command},
+    mip::{TRANSFER_BYTES, clear_command, encode_scene, idle_command},
 };
 
 static VIEW: Signal<CriticalSectionRawMutex, Scene> = Signal::new();

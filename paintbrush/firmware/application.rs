@@ -5,16 +5,16 @@ use core::{
 };
 use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Instant, Timer};
-use kb_client_session::{Links, Model, Session, paintbrush_view::TypingPreview};
-use kb_component_runtime::{BrailleComponent, DisplayGuest};
+use kb_client_session::{BOOTLOADER_LEFT, BOOTLOADER_RIGHT, Links, Model, Session};
+use kb_component_runtime::BrailleComponent;
 use kb_core::{
     host_target::{Target, TargetConnection},
-    menu::BluetoothAction,
-    paintbrush::{Controls, Mode, Profile, solo_keys},
+    paintbrush::{Mode, Profile, solo_keys},
     preferences::Settings,
     split::Layout,
     transport::InputGate,
 };
+use kb_display::Panel;
 
 static PROFILE: Mutex<CriticalSectionRawMutex, Cell<Profile>> =
     Mutex::new(Cell::new(Profile::INITIAL));
@@ -58,37 +58,6 @@ async fn select_profile(selected: Profile, layout: Layout, app: &mut Session) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct OledView {
-    model: Model,
-    context: [u8; 5],
-}
-
-impl OledView {
-    fn present(&self, guest: &mut BrailleComponent) -> bool {
-        let model = self.model.bytes.as_slice();
-        let mut payload = [0; 53];
-        let length = model.len() + self.context.len();
-        payload[..model.len()].copy_from_slice(model);
-        payload[model.len()..length].copy_from_slice(&self.context);
-        let Ok(bytes) = guest.render(32, 128, &payload[..length], self.model.detail.as_str())
-        else {
-            return false;
-        };
-        let Some(scene) = kb_display::hosts::render(
-            bytes.as_slice(),
-            model,
-            self.model.detail.as_str(),
-            32,
-            self.context[1] == 2,
-        ) else {
-            return false;
-        };
-        crate::oled::present(scene);
-        true
-    }
-}
-
 fn display_links(profile: Profile, layout: Layout, peer: bool) -> Links {
     let target = profile.route(layout);
     let relay = target == Target::Prospector;
@@ -125,14 +94,16 @@ pub(crate) async fn run(
     raw_keys: impl Fn() -> u8,
     peer: impl Fn() -> (u16, bool, u32),
 ) {
-    let mut controls = Controls::default();
     let mut app = Session::new(saved().1);
-    app.set_viewport(32, 128);
-    app.enable_host_switch();
+    let mut ui = crate::local_ui::LocalUi::new(Panel::Oled, &mut app);
+    let local = if layout == Layout::Left {
+        BOOTLOADER_LEFT
+    } else {
+        BOOTLOADER_RIGHT
+    };
+    app.set_bootloader_devices(local);
     app.set_host_target(profile().route(layout));
-    let mut preview = TypingPreview::default();
     let mut last_view = None;
-    let mut labels = crate::host_labels::HostLabels::default();
     let mut published = None;
     let mut client = BrailleComponent::new_embedded().ok();
     let mut gate = InputGate::new();
@@ -145,7 +116,10 @@ pub(crate) async fn run(
         let raw = raw_keys();
         let old = profile();
         let mut selected = old;
-        let consumed = controls.sample(raw, &mut selected, layout);
+        let (consumed, choice) = ui.controls.sample(raw, old.shortcuts(layout));
+        if let Some(choice) = choice {
+            selected.apply(choice);
+        }
         block_forward &= raw != 0;
         let outgoing = if block_forward || consumed || selected.route(layout) != Target::Prospector
         {
@@ -179,7 +153,6 @@ pub(crate) async fn run(
             interrupted,
         );
         if input.cancel {
-            preview.clear();
             app.cancel_for_link_change(held);
             if interrupted {
                 gate.acknowledge_generation(route::invalidate_pending_reports());
@@ -208,19 +181,11 @@ pub(crate) async fn run(
                     select_profile(selected, layout, &mut app).await;
                 }
             }
-            if change.save && !save(selected, &app.settings) {
-                app.busy();
+            if change.bootloader == local {
+                route::invalidate_pending_reports();
+                crate::bootloader::enter_uf2().await;
             }
-            if let Some(action) = change.bluetooth {
-                let action = match action {
-                    BluetoothAction::Reconnect => settings::BluetoothControl::Reconnect,
-                    BluetoothAction::ClearBonds => settings::BluetoothControl::ClearBonds,
-                };
-                if !settings::request_bluetooth(action) {
-                    app.busy();
-                }
-            }
-            preview.released(change.strokes.as_slice(), now);
+            crate::ui::apply_settings(&mut app, &change, |settings| save(selected, settings));
             for stroke in change.strokes.as_slice() {
                 if !route::send(link.generation(), Output::Stroke(*stroke)).await {
                     break;
@@ -228,10 +193,19 @@ pub(crate) async fn run(
             }
         }
         let links = display_links(selected, layout, connected);
-        let mut model = preview.show(app.model(links), links, now);
-        if links.target != Target::Prospector && controls.screen() == 0 {
-            labels.apply(&mut model, &mut app, None);
-        }
+        let model = if links.target == Target::Prospector {
+            crate::split::remote_model().unwrap_or_else(|| Model::home(links))
+        } else {
+            app.display(links, now)
+        };
+        let model = ui.project(
+            &mut app,
+            model,
+            links,
+            selected.mode,
+            layout,
+            selected.shortcuts(layout),
+        );
         if selected.mode == Mode::Duo && layout == Layout::Left {
             if published != Some(model) {
                 crate::split::publish_model(model);
@@ -240,37 +214,16 @@ pub(crate) async fn run(
         } else {
             published = None;
         }
-        if selected.route(layout) == Target::Prospector {
-            model = crate::split::remote_model().unwrap_or_else(|| Model::home(links));
-        }
-        let mut target = links.target as u8;
-        let mut connection = links.connection as u8;
-        if selected.mode == Mode::Duo && layout == Layout::Right && controls.screen() == 0 {
-            if let Some([0, .., host, state]) = model.bytes.as_slice().get(..17) {
-                target = *host;
-                connection = *state;
+        if last_view != Some(model) {
+            if let Ok(scene) = crate::ui::render(
+                guest,
+                Panel::Oled,
+                model.bytes.as_slice(),
+                model.detail.as_str(),
+            ) {
+                crate::oled::present(scene);
+                last_view = Some(model);
             }
-        }
-        if controls.screen() == 1 {
-            model = Model::home(links);
-        }
-        if controls.screen() == 2 {
-            model = Model::home(links);
-            let more = labels.apply(&mut model, &mut app, Some(controls.cursor()));
-            controls.set_more(more);
-        }
-        let view = OledView {
-            model,
-            context: [
-                selected.mode as u8,
-                controls.screen(),
-                layout as u8,
-                target,
-                connection,
-            ],
-        };
-        if last_view != Some(view) && view.present(guest) {
-            last_view = Some(view);
         }
     }
 }

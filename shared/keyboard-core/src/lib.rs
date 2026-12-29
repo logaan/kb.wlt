@@ -4,6 +4,7 @@ pub mod battery;
 pub mod braille;
 pub mod braille_hid;
 pub mod chord;
+pub mod controls;
 pub mod debounce;
 pub mod hid;
 pub mod host_target;

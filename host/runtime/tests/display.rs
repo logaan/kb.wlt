@@ -240,7 +240,7 @@ fn both_production_clients_render_host_status_independently_of_batteries() {
             .unwrap();
         assert_eq!(
             labels(scene.as_slice()),
-            ["Awaiting Toucan", "Offline", "Offline"]
+            ["Awaiting target", "Offline", "Offline"]
         );
     }
 }
@@ -386,7 +386,7 @@ fn page_moves_track_the_viewport_and_help_explains_navigation() {
         tap(&mut session, &mut guest, 29);
     }
     let help = session.model(Links::default());
-    for (width, height, enter) in [(280, 240, "Return opens"), (144, 168, "Ret opens")] {
+    for (width, height, enter) in [(280, 240, "Return opens"), (144, 168, "Open")] {
         let display = guest
             .render(width, height, help.bytes.as_slice(), "")
             .unwrap();
@@ -977,13 +977,19 @@ fn portrait_scenes_fit_the_panel_and_preserve_braille_selection() {
         ("host", 0, 0, 2, "6 USB"),
         ("uf2", 14, 3, 0, "Enter"),
     ] {
-        let mut model = [0; 23];
+        let mut model = [0; 18];
         model[0] = screen;
         model[1..3].copy_from_slice(&selection.to_le_bytes());
         model[3] = 1;
         model[7..10].copy_from_slice(&[3, 82, 66]);
         model[15] = 7;
-        model[18..].copy_from_slice(&[1, shortcut, 1, 6, 3]);
+        if shortcut != 0 {
+            model[0] = 18 + shortcut;
+        }
+        if matches!(model[0], 0 | 19 | 20) {
+            model[11..14].copy_from_slice(&[7, 1, 1]);
+            model[15..17].copy_from_slice(&[6, 3]);
+        }
         let scene = guest.render(32, 128, &model, "a").unwrap();
         let bytes = scene.as_slice();
         assert!(
@@ -1037,17 +1043,21 @@ fn oled_diagram(scene: &[u8], x: u8, y: u8) -> u8 {
 
 #[test]
 fn portrait_menu_diagrams_match_the_physical_shortcuts() {
-    use kb_core::paintbrush::{Controls, Mode, Profile, solo_keys};
     use kb_core::split::Layout;
+    use kb_core::{
+        controls::Controls,
+        paintbrush::{Mode, Profile, solo_keys},
+    };
 
     let mut guest = BrailleComponent::new(PAINTBRUSH_HALF).unwrap();
     for mode in [Mode::Solo, Mode::Duo, Mode::Trio] {
         for layout in [Layout::Left, Layout::Right] {
-            let mut model = Model::home(Links::default()).bytes;
-            model
-                .extend_from_slice(&[mode as u8, 0, layout as u8, 6, 3])
-                .unwrap();
-            let scene = guest.render(32, 128, model.as_slice(), "").unwrap();
+            let mut model = Model::home(Links {
+                target: Target::Usb,
+                ..Default::default()
+            });
+            model.set_layout(mode, layout);
+            let scene = guest.render(32, 128, model.bytes.as_slice(), "").unwrap();
             let diagram = |x, y| oled_diagram(scene.as_slice(), x, y);
             let keys = if mode == Mode::Solo {
                 solo_keys(layout, diagram(12, 64))
@@ -1056,17 +1066,17 @@ fn portrait_menu_diagrams_match_the_physical_shortcuts() {
             };
             assert_eq!(keys, LEADER);
             let mut controls = Controls::default();
-            let mut profile = Profile {
+            let profile = Profile {
                 mode,
                 target: Target::Usb,
             };
-            controls.sample(diagram(12, 74), &mut profile, layout);
-            controls.sample(0, &mut profile, layout);
+            controls.sample(diagram(12, 74), profile.shortcuts(layout));
+            controls.sample(0, profile.shortcuts(layout));
             assert_eq!(controls.screen(), 1);
 
-            let mut model = model.as_slice().to_vec();
-            model[0] = 6;
-            let scene = guest.render(32, 128, &model, "").unwrap();
+            model.bytes.as_mut_slice()[0] = 6;
+            model.set_layout(mode, layout);
+            let scene = guest.render(32, 128, model.bytes.as_slice(), "").unwrap();
             let view = Viewport {
                 width: 32,
                 height: 128,
@@ -1095,5 +1105,101 @@ fn portrait_menu_diagrams_match_the_physical_shortcuts() {
                 assert_eq!((moved as u8, (moved >> 8) as u16), destination);
             }
         }
+    }
+}
+
+const MIP: &[u8] =
+    include_bytes!("../../../clients/components/generated/toucan-left/keyboard.core.wasm");
+const TFT_KEYBOARD: &[u8] =
+    include_bytes!("../../../clients/components/generated/toucan-prospector/keyboard.core.wasm");
+const TFT_BRAILLE: &[u8] =
+    include_bytes!("../../../clients/components/generated/paintbrush-prospector/braille.core.wasm");
+
+#[test]
+fn production_bundles_share_navigation_and_display_model() {
+    fn walk(guest: &mut impl DisplayGuest, width: u16, height: u16) -> Vec<Model> {
+        let mut app = Session::new(Settings::default());
+        app.enable_host_switch();
+        app.set_host_target(Target::Usb);
+        app.set_viewport(width, height);
+        app.set_bootloader_devices(BOOTLOADER_LEFT | BOOTLOADER_RIGHT | BOOTLOADER_PROSPECTOR);
+        let links = Links {
+            target: Target::Usb,
+            connection: TargetConnection::Connected,
+            ..Default::default()
+        };
+        let mut models = Vec::new();
+        for cell in [
+            LEADER,
+            29,
+            15,
+            19,
+            SPACE | 8,
+            SPACE | 8,
+            SPACE | 1,
+            259,
+            LEADER,
+            30,
+            29,
+            29,
+            15,
+            259,
+            LEADER,
+            3,
+            29,
+            15,
+            259,
+        ] {
+            tap(&mut app, guest, cell);
+            let model = app.display(links, 10);
+            let scene = guest
+                .render(width, height, model.bytes.as_slice(), model.detail.as_str())
+                .unwrap();
+            assert!(!scene.as_slice().is_empty());
+            models.push(model);
+        }
+        models
+    }
+    let reference = walk(&mut KeyboardComponent::new(MIP).unwrap(), 144, 168);
+    assert!(reference.iter().any(|m| m.bytes.as_slice()[0] == 15));
+    for trace in [
+        walk(
+            &mut BrailleComponent::new(PAINTBRUSH_HALF).unwrap(),
+            32,
+            128,
+        ),
+        walk(&mut KeyboardComponent::new(TFT_KEYBOARD).unwrap(), 280, 240),
+        walk(&mut BrailleComponent::new(TFT_BRAILLE).unwrap(), 280, 240),
+    ] {
+        for (index, (expected, actual)) in reference.iter().zip(trace).enumerate() {
+            assert_eq!(
+                expected.bytes.as_slice(),
+                actual.bytes.as_slice(),
+                "step {index}"
+            );
+            assert_eq!(
+                expected.detail.as_str(),
+                actual.detail.as_str(),
+                "step {index}"
+            );
+        }
+    }
+}
+
+#[test]
+fn both_receiver_bundles_render_the_same_screen_identically() {
+    let mut keyboard = KeyboardComponent::new(TFT_KEYBOARD).unwrap();
+    let mut braille = BrailleComponent::new(TFT_BRAILLE).unwrap();
+    for screen in 0..=20 {
+        let mut model = [0; 18];
+        model[0] = screen;
+        model[7] = 39;
+        model[8..10].copy_from_slice(&[90, 60]);
+        model[11..14].copy_from_slice(&[7, 3, 1]);
+        model[15..17].copy_from_slice(&[6, 3]);
+        let a = keyboard.render(280, 240, &model, "a").unwrap();
+        let b = braille.render(280, 240, &model, "a").unwrap();
+        assert_eq!(a.as_slice(), b.as_slice(), "screen {screen}");
+        assert!(!a.as_slice().is_empty(), "screen {screen}");
     }
 }

@@ -3,7 +3,7 @@
 use kb_display::{
     Scene,
     lvgl::{MIP_WIDTH, Profile, Strip, TFT_WIDTH, same_band},
-    toucan_display::{ROW_BYTES, TRANSFER_BYTES, encode_scene},
+    mip::{ROW_BYTES, TRANSFER_BYTES, encode_scene},
 };
 
 #[test]

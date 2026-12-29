@@ -1,7 +1,7 @@
 mod install_kit;
 mod probe;
 
-use kb_component_build::{Contract, compile_firmware};
+use kb_component_build::{Contract, compile_with_renderer, products::{self, Renderer}};
 use std::{
     env,
     error::Error,
@@ -64,6 +64,15 @@ fn run() -> Result {
             }
             Ok(())
         }
+        [command, directory] if command == "probe-firmware" => {
+            for product in products::FIRMWARE {
+                let core = Path::new(directory)
+                    .join(product.directory)
+                    .join(format!("{}.core.wasm", product.contract.name()));
+                probe::check(product.contract, &[core], product.renderer)?;
+            }
+            Ok(())
+        }
         [command, contract, paths @ ..] if command == "probe" && !paths.is_empty() => {
             let contract = match contract.as_str() {
                 "braille" => Contract::Braille,
@@ -71,15 +80,15 @@ fn run() -> Result {
                 _ => return Err("probe contract must be braille or keyboard".into()),
             };
             let (display, paths) = match paths {
-                [flag, paths @ ..] if flag == "--display" && !paths.is_empty() => (true, paths),
-                paths => (false, paths),
+                [flag, paths @ ..] if flag == "--display" && !paths.is_empty() => (Renderer::Preview, paths),
+                paths => (Renderer::None, paths),
             };
             let paths = paths.iter().map(PathBuf::from).collect::<Vec<_>>();
             probe::check(contract, &paths, display)?;
             println!("Component execution probe passed");
             Ok(())
         }
-        _ => Err("usage: cargo xtask targets\n       cargo xtask build TARGET [--source file.wlt] [--nosd|--s140v7|--s140v6]\n       cargo xtask uf2 firmware.elf output.uf2 [--target TARGET] [--nosd|--s140v7|--s140v6]\n       cargo xtask probe <braille|keyboard> [--display] entry.core.wasm [leaf.core.wasm]\n       cargo xtask verify-release DIRECTORY\n       cargo xtask check".into()),
+        _ => Err("usage: cargo xtask targets\n       cargo xtask build TARGET [--source file.wlt] [--nosd|--s140v7|--s140v6]\n       cargo xtask uf2 firmware.elf output.uf2 [--target TARGET] [--nosd|--s140v7|--s140v6]\n       cargo xtask probe-firmware DIRECTORY\n       cargo xtask probe <braille|keyboard> [--display] entry.core.wasm [leaf.core.wasm]\n       cargo xtask verify-release DIRECTORY\n       cargo xtask check".into()),
     }
 }
 
@@ -105,7 +114,7 @@ fn check() -> Result {
         "--workspace",
         "--locked",
         "--features",
-        "kb-display/lvgl,kb-display/paintbrush-oled",
+        "kb-display/lvgl,kb-display/oled",
     ]))?;
     checked(Command::new("cargo").current_dir(root()).args([
         "check",
@@ -117,7 +126,7 @@ fn check() -> Result {
         "-p",
         "kb-display",
         "--features",
-        "kb-display/lvgl,kb-display/paintbrush-oled",
+        "kb-display/lvgl,kb-display/oled",
         "--target",
         "thumbv7em-none-eabihf",
     ]))
@@ -157,15 +166,12 @@ fn build(name: &str, options: &[String]) -> Result {
     let artifact_name = format!("{name}{suffix}");
     let component_dir = root.join("target/components").join(&artifact_name);
     let source = source.canonicalize()?;
-    let artifacts = if target.binary == "paintbrush-half" {
-        kb_component_build::compile_paintbrush_half(&source, &component_dir)?
-    } else {
-        compile_firmware(&source, &component_dir, target.contract)?
-    };
+    let product = target.product;
+    let artifacts = compile_with_renderer(&source, &component_dir, product.contract, product.renderer)?;
     probe::check(
-        target.contract,
+        product.contract,
         core::slice::from_ref(&artifacts.core_path),
-        true,
+        product.renderer,
     )?;
     println!("Component execution probe passed");
     let firmware_target = root.join("firmware/nrf52840/target");
@@ -187,7 +193,7 @@ fn build(name: &str, options: &[String]) -> Result {
             .env("CARGO_TARGET_DIR", &firmware_target)
             .env("KB_FLASH_ORIGIN", format!("{base:#x}"))
             .env(
-                match target.contract {
+                match product.contract {
                     Contract::Braille => "KB_BRAILLE_WASM",
                     Contract::Keyboard => "KB_KEYBOARD_WASM",
                 },

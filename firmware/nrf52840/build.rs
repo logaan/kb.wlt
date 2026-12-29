@@ -20,10 +20,12 @@ fn main() {
     let keyboard = env::var_os("CARGO_FEATURE_TOUCAN_DONGLE").is_some()
         || env::var_os("CARGO_FEATURE_TOUCAN_DISPLAY").is_some();
     if keyboard || paintbrush_half || env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
-        let (key, file) = if keyboard {
-            ("KB_KEYBOARD_WASM", "toucan-keymap/keyboard.core.wasm")
+        let (key, file) = if env::var_os("CARGO_FEATURE_TOUCAN_DONGLE").is_some() {
+            ("KB_KEYBOARD_WASM", "toucan-prospector/keyboard.core.wasm")
+        } else if keyboard {
+            ("KB_KEYBOARD_WASM", "toucan-left/keyboard.core.wasm")
         } else if env::var_os("CARGO_FEATURE_PROSPECTOR_DISPLAY").is_some() {
-            ("KB_BRAILLE_WASM", "braille.core.wasm")
+            ("KB_BRAILLE_WASM", "paintbrush-prospector/braille.core.wasm")
         } else {
             ("KB_BRAILLE_WASM", "paintbrush-half/braille.core.wasm")
         };

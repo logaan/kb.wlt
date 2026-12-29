@@ -4,14 +4,8 @@ use crate::{
     split::{Layout, map_keys},
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Mode {
-    Solo = 1,
-    Duo = 2,
-    #[default]
-    Trio = 3,
-}
+pub use crate::controls::Mode;
+use crate::controls::{Choice, Shortcuts};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
@@ -53,6 +47,26 @@ impl Profile {
         true
     }
 
+    pub fn shortcuts(self, layout: Layout) -> Shortcuts {
+        Shortcuts {
+            chord: match (self.mode, layout) {
+                (Mode::Solo, Layout::Left) => 0x70,
+                (Mode::Solo, Layout::Right) => 0xe0,
+                _ => 0x60,
+            },
+            modes: 7,
+            target: self.route(layout),
+            host: self.route(layout) != Target::Prospector,
+        }
+    }
+
+    pub fn apply(&mut self, choice: Choice) {
+        match choice {
+            Choice::Mode(mode) => self.mode = mode,
+            Choice::Target(target) => self.target = target,
+        }
+    }
+
     pub fn route(self, layout: Layout) -> Target {
         match (self.mode, layout) {
             (Mode::Solo, _) | (Mode::Duo, Layout::Left) => self.target,
@@ -68,111 +82,36 @@ pub fn solo_keys(layout: Layout, keys: u8) -> u16 {
     }
 }
 
-#[derive(Default)]
-pub struct Controls {
-    pressed: u8,
-    matched: bool,
-    screen: u8,
-    guard: bool,
-    cursor: u8,
-    part: u8,
-    more: bool,
-}
-
-impl Controls {
-    pub fn cursor(&self) -> (u8, u8) {
-        (self.cursor, self.part)
-    }
-    pub fn set_more(&mut self, more: bool) {
-        self.more = more;
-    }
-
-    pub fn screen(&self) -> u8 {
-        self.screen
-    }
-
-    pub fn sample(&mut self, keys: u8, profile: &mut Profile, layout: Layout) -> bool {
-        if self.guard {
-            self.guard = keys != 0;
-            return true;
-        }
-        if self.screen == 0 {
-            let shortcut = match (profile.mode, layout) {
-                (Mode::Solo, Layout::Left) => 0x70,
-                (Mode::Solo, Layout::Right) => 0xe0,
-                _ => 0x60,
-            };
-            if keys != 0 {
-                self.pressed |= keys;
-                self.matched |= keys == shortcut;
-                return false;
-            }
-            let open = self.matched && self.pressed == shortcut;
-            self.pressed = 0;
-            self.matched = false;
-            if open {
-                self.screen = 1;
-            }
-            return open;
-        } else if keys.count_ones() == 1 {
-            let index = keys.trailing_zeros() as u8;
-            match (self.screen, index) {
-                (1, 0..=2) => {
-                    profile.mode = [Mode::Solo, Mode::Duo, Mode::Trio][usize::from(index)]
-                }
-                (1, 3) if profile.route(layout) != Target::Prospector => {
-                    self.screen = 2;
-                    self.cursor = profile.target as u8;
-                    self.part = 0;
-                    self.more = false;
-                    self.guard = true;
-                    return true;
-                }
-                (2, 0..=5) => profile.target = Target::from_byte(index + 1).unwrap(),
-                (2, 6) => {
-                    if self.more {
-                        self.part += 1;
-                    } else {
-                        self.cursor = self.cursor % 6 + 1;
-                        self.part = 0;
-                    }
-                    self.guard = true;
-                    return true;
-                }
-                (_, 7) => {}
-                _ => return true,
-            }
-            self.screen = 0;
-        } else {
-            return true;
-        }
-        self.guard = true;
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::Controls;
+
+    fn sample(controls: &mut Controls, keys: u8, profile: &mut Profile, layout: Layout) {
+        let (_, choice) = controls.sample(keys, profile.shortcuts(layout));
+        if let Some(choice) = choice {
+            profile.apply(choice);
+        }
+    }
 
     #[test]
     fn mode_and_host_selection_wait_for_release() {
         let mut controls = Controls::default();
         let mut profile = Profile::INITIAL;
         for keys in [32, 96, 64, 0, 1] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(profile.mode, Mode::Solo);
         for keys in [0, 96, 0] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.screen(), 0);
         for keys in [112, 113, 112, 0] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.screen(), 0);
         for keys in [112, 0, 8, 0, 16] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(profile.target, Target::Bluetooth5);
         let mut bytes = [0; Profile::LEN];
@@ -188,18 +127,18 @@ mod tests {
             target: Target::Usb,
         };
         for keys in [112, 0, 8, 0, 64, 64, 0] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.cursor(), (1, 0));
         assert_eq!(profile.target, Target::Usb);
         controls.set_more(true);
         for keys in [64, 0] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.cursor(), (1, 1));
         controls.set_more(false);
         for keys in [64, 0, 2] {
-            controls.sample(keys, &mut profile, Layout::Left);
+            sample(&mut controls, keys, &mut profile, Layout::Left);
         }
         assert_eq!(controls.cursor(), (2, 0));
         assert_eq!(profile.target, Target::Bluetooth2);

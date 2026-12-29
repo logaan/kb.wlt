@@ -1,16 +1,18 @@
 use super::{relay, right_link, route};
-use crate::usb_hid::Output;
+use crate::{local_ui::LocalUi, usb_hid::Output};
 use kb_client_session::{
     BOOTLOADER_LEFT, BOOTLOADER_PROSPECTOR, BOOTLOADER_RIGHT, Change, Links, Model, Session,
 };
-use kb_component_runtime::{DisplayGuest, Error, KeyboardComponent};
+use kb_component_runtime::{Error, KeyboardComponent};
 use kb_core::{
-    matrix_link::{BrailleSwitch, braille_keys, braille_transition_blocked},
-    menu::BluetoothAction,
+    controls::{Choice, Mode, Shortcuts},
+    matrix_link::{BrailleSwitch, braille_keys, braille_transition_blocked, shortcut_keys},
     pipeline::{Bounded, Input, KeyEvent, KeyState},
     report_state::ReportState,
+    split::Layout,
     transport::{InputGate, can_enter_local_bootloader},
 };
+use kb_display::Panel;
 
 struct Base {
     state: Bounded<u8, 64>,
@@ -85,7 +87,7 @@ pub(super) async fn process_keys() {
     super::COMPONENT_FAILED.store(client.is_none(), core::sync::atomic::Ordering::Relaxed);
     let mut matrix = right_link::Matrix::new();
     let mut app = Session::new(route::settings());
-    app.enable_host_switch();
+    let mut ui = LocalUi::new(Panel::Mip, &mut app);
     app.set_host_target(route::target());
     let mut gate = InputGate::new();
     let mut switch = BrailleSwitch::default();
@@ -95,7 +97,6 @@ pub(super) async fn process_keys() {
     let mut blocked = 0;
     let mut previous_keys = 0;
     let mut last_model = None;
-    let mut labels = crate::host_labels::HostLabels::default();
     loop {
         let sample = matrix.poll(true).await;
         if let Some(previous) = route::take_import() {
@@ -108,7 +109,7 @@ pub(super) async fn process_keys() {
             blocked |= sample.keys;
             touch_menu = false;
         }
-        let viewport = if docked { (280, 240) } else { (144, 168) };
+        let viewport = if docked { Panel::Tft } else { Panel::Mip }.dimensions();
         app.set_viewport(viewport.0, viewport.1);
         let right_bootloader = right_link::BOOTLOADER
             .available()
@@ -134,6 +135,7 @@ pub(super) async fn process_keys() {
         let input = gate.observe(output.generation(), true, keys, sample.invalidated);
         if input.cancel {
             base = Base::new();
+            ui.controls = Default::default();
             app.cancel_for_link_change(braille_keys(keys));
             if sample.invalidated {
                 gate.acknowledge_generation(route::invalidate_pending_reports());
@@ -146,6 +148,7 @@ pub(super) async fn process_keys() {
         };
         let mut final_change = Ok(None);
         if transition {
+            ui.controls = Default::default();
             if braille && !touch_menu {
                 final_change = app
                     .finish_momentary(input.keys.map(braille_keys), sample.now, guest)
@@ -164,7 +167,19 @@ pub(super) async fn process_keys() {
             let result = if transition && !braille && !touch_menu {
                 final_change
             } else if braille || touch_menu {
-                app.update(braille_keys(keys), sample.now, guest).map(Some)
+                let (consumed, choice) = ui.controls.sample(shortcut_keys(keys), shortcuts());
+                if consumed {
+                    app.cancel_for_link_change(braille_keys(keys));
+                    Ok(match choice {
+                        Some(Choice::Target(target)) => Some(Change {
+                            target: Some(target),
+                            ..Default::default()
+                        }),
+                        _ => None,
+                    })
+                } else {
+                    app.update(braille_keys(keys), sample.now, guest).map(Some)
+                }
             } else {
                 base.process(guest, keys, sample.now).await.map(|()| None)
             };
@@ -193,9 +208,8 @@ pub(super) async fn process_keys() {
             blocked |= keys;
             touch_menu = false;
         }
-        let mut model = display_model(&app, &sample, braille || touch_menu);
-        labels.apply(&mut model, &mut app, None);
-        if let Some(command) = relay::take_touch(model) {
+        let mut model = display_model(&mut ui, &mut app, &sample, braille || touch_menu);
+        if let Some(command) = relay::take_touch(model).filter(|_| ui.controls.screen() == 0) {
             let opening = !app.menu_open();
             let Ok(change) = app.navigate_action(command, guest) else {
                 super::COMPONENT_FAILED.store(true, core::sync::atomic::Ordering::Relaxed);
@@ -220,29 +234,38 @@ pub(super) async fn process_keys() {
                 blocked |= keys;
             }
             touch_menu = (touch_menu || opening) && app.menu_open();
-            model = display_model(&app, &sample, braille || touch_menu);
-            labels.apply(&mut model, &mut app, None);
+            model = display_model(&mut ui, &mut app, &sample, braille || touch_menu);
         }
         if last_model != Some(model) {
             relay::publish(model);
-            if let Ok(scene) = guest.render(144, 168, model.bytes.as_slice(), model.detail.as_str())
-            {
-                if let Some(scene) = kb_display::hosts::render(
-                    scene.as_slice(),
-                    model.bytes.as_slice(),
-                    model.detail.as_str(),
-                    144,
-                    false,
-                ) {
-                    crate::toucan_display::present(scene);
-                    last_model = Some(model);
-                }
+            if let Ok(scene) = crate::ui::render(
+                guest,
+                Panel::Mip,
+                model.bytes.as_slice(),
+                model.detail.as_str(),
+            ) {
+                crate::toucan_display::present(scene);
+                last_model = Some(model);
             }
         }
     }
 }
 
-fn display_model(app: &Session, sample: &right_link::Sample, open: bool) -> Model {
+fn shortcuts() -> Shortcuts {
+    Shortcuts {
+        chord: 0x60,
+        modes: 4,
+        target: route::target(),
+        host: true,
+    }
+}
+
+fn display_model(
+    ui: &mut LocalUi,
+    app: &mut Session,
+    sample: &right_link::Sample,
+    open: bool,
+) -> Model {
     let links = Links {
         online: 1
             | (u8::from(sample.right_connected) << 1)
@@ -252,11 +275,12 @@ fn display_model(app: &Session, sample: &right_link::Sample, open: bool) -> Mode
         target: route::target(),
         connection: route::status(relay::docked()),
     };
-    if open {
-        app.model(links)
+    let model = if open {
+        app.display(links, sample.now)
     } else {
         Model::home(links)
-    }
+    };
+    ui.project(app, model, links, Mode::Trio, Layout::Left, shortcuts())
 }
 
 async fn apply_change(
@@ -284,18 +308,7 @@ async fn apply_change(
     if change.reset {
         gate.acknowledge_generation(route::invalidate_pending_reports());
     }
-    if change.save && !route::save(&app.settings) {
-        app.busy();
-    }
-    if let Some(effect) = change.bluetooth {
-        let control = match effect {
-            BluetoothAction::Reconnect => crate::settings::BluetoothControl::Reconnect,
-            BluetoothAction::ClearBonds => crate::settings::BluetoothControl::ClearBonds,
-        };
-        if !crate::settings::request_bluetooth(control) {
-            app.busy();
-        }
-    }
+    crate::ui::apply_settings(app, &change, route::save);
     if let Some(token) = route::connection().token() {
         for stroke in change.strokes.as_slice() {
             if !route::send(token, Output::Stroke(*stroke)).await {

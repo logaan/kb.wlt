@@ -1,4 +1,7 @@
 mod bindings;
+pub mod products;
+
+use products::Renderer;
 
 use std::{
     path::{Path, PathBuf},
@@ -52,25 +55,19 @@ pub fn compile_firmware(
     output_dir: &Path,
     contract: Contract,
 ) -> Result<Artifacts, String> {
-    compile_with_display(source, output_dir, contract, "display/standard.wlt")
+    compile_with_renderer(source, output_dir, contract, Renderer::Preview)
 }
 
-pub fn compile_paintbrush_half(source: &Path, output_dir: &Path) -> Result<Artifacts, String> {
-    compile_with_display(
-        source,
-        output_dir,
-        Contract::Braille,
-        "display/portrait.wlt",
-    )
-}
-
-fn compile_with_display(
+pub fn compile_with_renderer(
     source: &Path,
     output_dir: &Path,
     contract: Contract,
-    display: &str,
+    renderer: Renderer,
 ) -> Result<Artifacts, String> {
-    let artifacts = compile_component(source, output_dir, contract, false, Some(display))?;
+    if renderer == Renderer::None {
+        return compile_optimized(source, output_dir, contract);
+    }
+    let artifacts = compile_component(source, output_dir, contract, false, Some(renderer))?;
     optimize(artifacts, contract, true)
 }
 
@@ -126,7 +123,7 @@ fn compile_component(
     output_dir: &Path,
     contract: Contract,
     imports: bool,
-    display: Option<&str>,
+    display: Option<Renderer>,
 ) -> Result<Artifacts, String> {
     let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
     let source_dir = staging.path().join("src");
@@ -148,8 +145,11 @@ fn compile_component(
         if contract == Contract::Keyboard {
             append("braille/braille.wlt")?;
         }
-        append("display/display.wlt")?;
-        append(renderer)?;
+        append("ui/ui.wlt")?;
+        append("display/drawing.wlt")?;
+        for file in renderer.sources() {
+            append(file)?;
+        }
     }
     std::fs::write(source_dir.join("module.wlt"), program).map_err(|e| e.to_string())?;
     std::fs::write(

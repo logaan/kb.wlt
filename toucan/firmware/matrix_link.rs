@@ -53,6 +53,13 @@ pub fn joined_matrix(left: u32, right: u64) -> u64 {
     Side::Left.map(left) | right
 }
 
+pub fn shortcut_keys(matrix: u64) -> u8 {
+    if matrix & !(BRAILLE_THUMBS | 0x79e) != 0 {
+        return u8::MAX;
+    }
+    ((matrix >> 1) & 15) as u8 | ((matrix >> 3) & 240) as u8
+}
+
 pub fn braille_keys(matrix: u64) -> u16 {
     [
         (16, 31),
@@ -370,5 +377,44 @@ impl Receiver {
             0
         };
         Ok(reset)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+    use crate::{
+        controls::{Controls, Shortcuts},
+        host_target::Target,
+    };
+
+    #[test]
+    fn top_row_shortcuts_ignore_layer_thumbs_and_reject_mixed_chords() {
+        for (index, position) in [1, 2, 3, 4, 7, 8, 9, 10].into_iter().enumerate() {
+            let key = 1 << position;
+            assert_eq!(braille_keys(key), 0);
+            assert_eq!(shortcut_keys(key | BRAILLE_THUMBS), 1 << index);
+        }
+        let shortcuts = Shortcuts {
+            chord: 0x60,
+            modes: 4,
+            target: Target::Prospector,
+            host: true,
+        };
+        let mut controls = Controls::default();
+        let open = (1 << 8) | (1 << 9);
+        for matrix in [open, open | (1 << 13), open, 0] {
+            assert_eq!(controls.sample(shortcut_keys(matrix), shortcuts), (false, None));
+        }
+        controls.sample(shortcut_keys(open), shortcuts);
+        assert_eq!(controls.sample(0, shortcuts), (true, None));
+        for key in [1, 2] {
+            assert_eq!(controls.sample(key, shortcuts), (true, None));
+            controls.sample(0, shortcuts);
+            assert_eq!(controls.screen(), 1);
+        }
+        controls.sample(8, shortcuts);
+        assert_eq!(controls.screen(), 2);
+        assert_eq!(controls.cursor(), (1, 0));
     }
 }

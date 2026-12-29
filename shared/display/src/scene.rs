@@ -32,11 +32,7 @@ impl Scene {
         Some(scene)
     }
 
-    #[cfg(any(
-        feature = "lvgl-mip",
-        feature = "lvgl-tft",
-        feature = "paintbrush-oled"
-    ))]
+    #[cfg(any(feature = "lvgl-mip", feature = "lvgl-tft", feature = "oled"))]
     pub(crate) fn append(&mut self, bytes: &[u8]) -> Option<()> {
         let start = usize::from(self.len);
         self.bytes
@@ -50,11 +46,7 @@ impl Scene {
         &self.bytes[..usize::from(self.len)]
     }
 
-    #[cfg(any(
-        feature = "lvgl-tft",
-        feature = "lvgl-mip",
-        feature = "paintbrush-oled"
-    ))]
+    #[cfg(any(feature = "lvgl-tft", feature = "lvgl-mip", feature = "oled"))]
     pub(crate) fn commands(&self) -> impl Iterator<Item = Command<'_>> {
         let mut bytes = self.as_bytes();
         core::iter::from_fn(move || {

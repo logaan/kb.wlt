@@ -322,7 +322,7 @@ mod dock {
     };
     use embassy_sync::{blocking_mutex::Mutex, channel::Channel};
     use kb_client_session::Links;
-    use kb_component_runtime::{DisplayGuest, KeyboardComponent};
+    use kb_component_runtime::KeyboardComponent;
     use kb_core::KeyStroke;
     use kb_core::host_target::{Target, TargetConnection};
 
@@ -424,14 +424,12 @@ mod dock {
                     });
             let current = (latest, home);
             if previous != Some(current) {
-                if let Ok(bytes) = guest.render(280, 240, model, detail) {
-                    if let Some(scene) =
-                        kb_display::hosts::render(bytes.as_slice(), model, detail, 280, false)
-                    {
-                        crate::prospector::present(scene);
-                        TOUCH_FRAME.lock(|frame| frame.set(latest.map(|model| model.sequence)));
-                        previous = Some(current);
-                    }
+                if let Ok(scene) =
+                    crate::ui::render(&mut guest, kb_display::Panel::Tft, model, detail)
+                {
+                    crate::prospector::present(scene);
+                    TOUCH_FRAME.lock(|frame| frame.set(latest.map(|model| model.sequence)));
+                    previous = Some(current);
                 }
             }
             match select3(VIEW.wait(), LOCAL_TOUCH.receive(), Timer::after_millis(100)).await {

@@ -8,7 +8,7 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal}
 use embassy_time::{Duration, Timer, with_timeout};
 use kb_display::{
     Scene,
-    paintbrush_oled::{FRAME_BYTES, encode_scene},
+    oled::{FRAME_BYTES, encode_scene},
 };
 
 embassy_nrf::bind_interrupts!(struct DisplayIrq {

@@ -7,7 +7,7 @@ edition.workspace = true
 lvgl = ["lvgl-tft", "lvgl-mip"]
 lvgl-tft = []
 lvgl-mip = []
-paintbrush-oled = ["dep:embedded-graphics"]
+oled = ["dep:embedded-graphics"]
 
 [dependencies]
 embedded-graphics = { version = "0.8.2", optional = true }
@@ -16,8 +16,8 @@ embedded-graphics = { version = "0.8.2", optional = true }
 cc = "1"
 
 [[test]]
-name = "toucan-mip"
-path = "../../toucan/tests/mip.rs"
+name = "mip"
+path = "tests/mip.rs"
 required-features = ["lvgl"]
 
 [dev-dependencies]

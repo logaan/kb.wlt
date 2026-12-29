@@ -236,7 +236,7 @@ pub fn generate(board: &str, images: &Path, output: &Path) -> Result {
         board.to_uppercase(),
         env!("CARGO_PKG_VERSION")
     );
-    for t in TARGETS.iter().filter(|t| t.contract == contract) {
+    for t in TARGETS.iter().filter(|t| t.product.contract == contract) {
         let role = if t.name.contains("left") {
             "Left half"
         } else if t.name.contains("right") {

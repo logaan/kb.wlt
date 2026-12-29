@@ -1,14 +1,15 @@
 #![no_std]
 
 pub mod labels;
-#[path = "../../../paintbrush/firmware/view.rs"]
-pub mod paintbrush_view;
+mod preview;
 
 use core::fmt::Write;
 use kb_core::{
     KeyStroke,
     chord::{CHORD_MASK, RecentChord, SPACE_DOT},
+    controls::{Controls, Mode as KeyboardMode, Shortcuts},
     host_target::{Target, TargetConnection},
+    split::Layout,
     menu::{BluetoothAction, Effect, Notice, State},
     pipeline::Bounded,
     preferences::{BrailleMode, Engine, Fallback, Output, Settings},
@@ -128,6 +129,44 @@ impl Model {
             .unwrap();
     }
 
+    pub fn shortcut(
+        links: Links,
+        controls: &Controls,
+        mode: KeyboardMode,
+        side: Layout,
+        shortcuts: Shortcuts,
+    ) -> Self {
+        let mut model = Self::home(links);
+        let bytes = model.bytes.as_mut_slice();
+        match controls.screen() {
+            1 => {
+                bytes[0] = 19;
+                bytes[11] = shortcuts.modes;
+                bytes[7] |= u8::from(shortcuts.host) << 5;
+            }
+            2 => {
+                bytes[0] = 20;
+                bytes[1] = controls.cursor().0.saturating_sub(1);
+            }
+            _ => {}
+        }
+        bytes[15] = shortcuts.target as u8;
+        model.set_layout(mode, side);
+        model
+    }
+
+    pub fn set_layout(&mut self, mode: KeyboardMode, side: Layout) {
+        let bytes = self.bytes.as_mut_slice();
+        let offset = match bytes.first() {
+            Some(0 | 19 | 20) => 12,
+            Some(2..=18) => 3,
+            _ => return,
+        };
+        if let Some(fields) = bytes.get_mut(offset..offset + 2) {
+            fields.copy_from_slice(&[mode as u8, side as u8]);
+        }
+    }
+
     pub fn home(links: Links) -> Self {
         let mut model = [0; 17];
         model[7] = links.online;
@@ -175,6 +214,7 @@ pub struct Session {
     guard: bool,
     fallback: Fallback,
     preview: Label,
+    released: preview::TypingPreview,
 }
 
 impl Session {
@@ -203,6 +243,7 @@ impl Session {
             guard: false,
             fallback: Fallback::default(),
             preview: Label::new(),
+            released: Default::default(),
         }
     }
 
@@ -303,6 +344,7 @@ impl Session {
         self.space_consumed = false;
         self.fallback = Fallback::default();
         self.preview = Label::new();
+        self.released.clear();
         self.guard = keys != 0;
     }
 
@@ -362,6 +404,9 @@ impl Session {
         let previous = self.capture.held();
         let candidate = self.capture.update(keys, now);
         let cell = self.menu_chord(previous, keys, candidate);
+        if keys != 0 {
+            self.released.clear();
+        }
         if self.screen == 1 && cell == Some(LEADER) {
             self.held = 0;
             self.chord = 0;
@@ -382,6 +427,9 @@ impl Session {
             }
         } else {
             change.strokes = self.type_chord(previous, keys, candidate, now, client)?;
+            if keys == 0 && self.engine.buffered_cells()[0] == 0 {
+                self.released.released(change.strokes.as_slice(), now);
+            }
         }
         Ok(change)
     }
@@ -591,6 +639,11 @@ impl Session {
             BootloaderNotice::Requested
         };
         requested
+    }
+
+    pub fn display(&mut self, links: Links, now: u32) -> Model {
+        let model = self.model(links);
+        self.released.show(model, links, now)
     }
 
     pub fn model(&self, links: Links) -> Model {

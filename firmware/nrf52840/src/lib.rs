@@ -48,7 +48,7 @@ pub mod ble_bonds;
     feature = "paintbrush-left",
     feature = "paintbrush-right"
 ))]
-mod host_labels;
+mod local_ui;
 
 #[cfg(not(feature = "ble"))]
 mod critical_section;
@@ -75,6 +75,8 @@ pub mod usb_hid;
 
 #[cfg(any(
     feature = "toucan-right",
+    feature = "paintbrush-left",
+    feature = "paintbrush-right",
     feature = "toucan-display",
     feature = "prospector-display"
 ))]
@@ -97,6 +99,13 @@ mod braille_receiver;
     feature = "paintbrush-right"
 ))]
 pub mod settings;
+#[cfg(any(
+    feature = "prospector-display",
+    feature = "toucan-display",
+    feature = "paintbrush-left",
+    feature = "paintbrush-right"
+))]
+mod ui;
 
 #[cfg(any(feature = "paintbrush-left", feature = "paintbrush-right"))]
 #[path = "../../../paintbrush/firmware/application.rs"]

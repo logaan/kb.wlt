@@ -19,6 +19,8 @@
 
 ### Changed
 
+- Both keyboards share Braille menus, navigation, and typing previews. Each display sizes its own pages. In Toucan Braille mode, tap the two middle keys of the right top row together to open the shortcut picker. Paintbrush halves can enter their local bootloader from the menu when hosting.
+
 - The Toucan left home screen shows the menu chord in a single-line black footer beneath the connection and battery indicators.
 
 - Paintbrush Solo keeps Space active for the entire press. Space with dot 7 types Enter.

@@ -1,12 +1,12 @@
 use crate::{S140_V7_APPLICATION_START, STOCK_APPLICATION_START};
-use kb_component_build::Contract;
+use kb_component_build::products::{self, Product};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
     pub name: &'static str,
     pub binary: &'static str,
     pub features: &'static str,
-    pub contract: Contract,
+    pub product: Product,
     pub flash_origin: u32,
 }
 
@@ -16,10 +16,7 @@ impl Target {
     }
 
     pub fn source(self) -> &'static str {
-        match self.contract {
-            Contract::Braille => "clients/components/braille/braille.wlt",
-            Contract::Keyboard => "clients/components/toucan-keymap/toucan-keymap.wlt",
-        }
+        self.product.source()
     }
 }
 
@@ -28,42 +25,42 @@ pub const TARGETS: &[Target] = &[
         name: "toucan-left",
         binary: "toucan-half",
         features: "toucan,toucan-display",
-        contract: Contract::Keyboard,
+        product: products::TOUCAN_LEFT,
         flash_origin: S140_V7_APPLICATION_START,
     },
     Target {
         name: "toucan-right",
         binary: "toucan-half",
         features: "toucan,toucan-right",
-        contract: Contract::Keyboard,
+        product: products::TOUCAN_RIGHT,
         flash_origin: S140_V7_APPLICATION_START,
     },
     Target {
         name: "toucan-prospector",
         binary: "toucan-dongle",
         features: "toucan-dongle,usb,prospector-display",
-        contract: Contract::Keyboard,
+        product: products::TOUCAN_PROSPECTOR,
         flash_origin: S140_V7_APPLICATION_START,
     },
     Target {
         name: "paintbrush-left",
         binary: "paintbrush-half",
         features: "split,paintbrush-left",
-        contract: Contract::Braille,
+        product: products::PAINTBRUSH_HALF,
         flash_origin: STOCK_APPLICATION_START,
     },
     Target {
         name: "paintbrush-right",
         binary: "paintbrush-half",
         features: "split,paintbrush-right",
-        contract: Contract::Braille,
+        product: products::PAINTBRUSH_HALF,
         flash_origin: STOCK_APPLICATION_START,
     },
     Target {
         name: "paintbrush-prospector",
         binary: "prospector-dongle",
         features: "usb,split,prospector-display",
-        contract: Contract::Braille,
+        product: products::PAINTBRUSH_PROSPECTOR,
         flash_origin: S140_V7_APPLICATION_START,
     },
 ];

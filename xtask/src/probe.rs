@@ -1,9 +1,9 @@
-use kb_component_build::Contract;
+use kb_component_build::{Contract, products::Renderer};
 use kb_component_runtime::{BrailleComponent, BrailleState, DisplayGuest, KeyboardComponent};
 use kb_core::pipeline::{Input, KeyEvent, KeyState};
 use std::{fs, path::PathBuf};
 
-pub fn check(contract: Contract, paths: &[PathBuf], display: bool) -> Result<(), String> {
+pub fn check(contract: Contract, paths: &[PathBuf], renderer: Renderer) -> Result<(), String> {
     let bytes = paths
         .iter()
         .map(fs::read)
@@ -27,9 +27,7 @@ pub fn check(contract: Contract, paths: &[PathBuf], display: bool) -> Result<(),
                     .step(state, 0)
                     .map_err(|error| format!("braille release: {error:?}"))?;
             }
-            if display {
-                probe_display(&mut component)?;
-            }
+            probe_display(&mut component, renderer)?;
         }
         Contract::Keyboard => {
             if core.len() != 1 {
@@ -65,17 +63,15 @@ pub fn check(contract: Contract, paths: &[PathBuf], display: bool) -> Result<(),
                     state = output.state.as_slice().to_vec();
                 }
             }
-            if display {
-                probe_display(&mut component)?;
-            }
+            probe_display(&mut component, renderer)?;
         }
     }
     Ok(())
 }
 
-fn probe_display(component: &mut impl DisplayGuest) -> Result<(), String> {
-    for (width, height) in [(280, 240), (144, 168)] {
-        for screen in 0..=13 {
+fn probe_display(component: &mut impl DisplayGuest, renderer: Renderer) -> Result<(), String> {
+    for &(width, height) in renderer.viewports() {
+        for screen in 0..=18 {
             let selected: &[u16] = if matches!(screen, 4 | 5) {
                 &[0, 15, 0x100, 0x200, 0x300, 0x400, 0x500, 0x600, 0x700]
             } else {
