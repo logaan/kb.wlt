@@ -368,6 +368,34 @@ Def display-shortcut-current Fn {screen: u8 model: list(u8)}
 
 Def display-shortcut-back "8 Back"
 
+Def display-navigation-label Fn {screen: u8 row: s64 count: s64}
+  Let {browse: If gt(count 1) true If eq(screen 4) true If eq(screen 5) true eq(screen 13)
+       open: If gt(count 0) true If eq(screen 4) true If eq(screen 9) true eq(screen 12)}
+    Match row [
+      (0 If browse "Prev" "")
+      (1 If browse "Next" "")
+      (2 If open If eq(screen 12) "Save" "Open" "")
+      (_ "Back")]
+
+Def display-compact-title Fn {screen: u8}
+  Match screen [
+    (2 "Braille") (3 "Ref.") (6 "Menu") (10 "Binding") (12 "Text")
+    (14 "UF2") (15 "Host") (17 "Dongle") (18 "Touch")
+    (_ display-menu-title(screen false))]
+
+Def display-compact-target Fn {target: u8}
+  If eq(target 0) "Dock" If gt(target 6) "None" display-target-label(target)
+
+Def display-connection-label Fn {connection: u8 long: bool}
+  Match connection [
+    (1 "Offline")
+    (2 If long "Connecting" "Linking")
+    (3 If long "Connected" "Online")
+    (_ If long "Unknown" "?")]
+
+Def display-loader-label Fn {wide: bool}
+  If wide "UF2 Bootloader" "UF2 loader"
+
 Def display-result Fn {screen: u8 selected: u16 action: u8}
   to-u32(add(add(to-s64(screen) mul(to-s64(selected) 256)) mul(to-s64(action) 16777216)))
 

@@ -45,41 +45,37 @@ Def oled-keys Fn {frame: display-frame x: s64 y: s64 mask: u8}
     display-box(frame 2 x y 8 6 1 0) range(0 8))
 
 Def oled-menu-hints Fn {frame: display-frame mode: u8 side: u8}
-  Let {solo: eq(mode 1)
+  Let {keys: display-home-menu-keys(mode side)
        frame: fold(Fn {acc: display-frame y: s64} display-line(acc 2 y 8 y 1 1)
          frame The list(s64) [65 67 69])
-       frame: If solo oled-keys(frame 12 64 If eq(side 1) The u8 222 The u8 183)
-         oled-keys(oled-keys(frame 12 64 142) 22 64 3)
+       frame: fold(Fn {acc: display-frame i: s64}
+         oled-keys(acc add(12 mul(i 10)) 64 get(keys i))
+         frame range(0 len(keys)))
        frame: display-box(frame 2 3 75 5 5 1 1)
        frame: display-box(frame 1 5 77 1 1 1 0)
        frame: display-line(display-line(frame 5 74 5 75 1 1) 5 79 5 80 1 1)
        frame: display-line(display-line(frame 2 77 3 77 1 1) 7 77 8 77 1 1)}
-    oled-keys(frame 12 74 If solo If eq(side 1) The u8 112 The u8 224 The u8 96)
+    oled-keys(frame 12 74 display-home-mode-keys(mode side))
 
 Def oled-navigation Fn {frame: display-frame screen: u8 mode: u8 side: u8 count: s64}
-  Let {browse: If gt(count 1) true If eq(screen 4) true If eq(screen 5) true eq(screen 13)
-       open: If gt(count 0) true If eq(screen 4) true If eq(screen 9) true eq(screen 12)
-       frame: display-line(frame 0 94 31 94 1 1)}
+  Let {frame: display-line(frame 0 94 31 94 1 1)}
     fold(Fn {acc: display-frame row: s64}
-      Let {label: get(The list(string) ["Prev" "Next" If eq(screen 12) "Save" "Open" "Back"] row)
+      Let {label: display-navigation-label(screen row count)
            y: add(97 mul(row 8))}
-        If Match row [(0 browse) (1 browse) (2 open) (_ true)]
+        If eq(len(label) 0) acc
           Let {letter: If gt(count 1) lt(row 2) false
+               keys: display-navigation-keys(mode side row letter)
                acc: display-text(acc 0 y 1 0 label)
                acc: If letter display-line(acc 0 add(y 6) 2 add(y 6) 1 1) acc}
-            If eq(mode 1)
-              oled-keys(acc 24 y If eq(side 1)
-                If letter get(The list(u8) [142 202] row) get(The list(u8) [24 144 88 28] row)
-                If letter get(The list(u8) [23 53] row) get(The list(u8) [129 144 161 131] row))
-              oled-keys(oled-keys(acc 16 y If letter get(The list(u8) [14 10] row) get(The list(u8) [136 128 136 140] row))
-                24 y If letter get(The list(u8) [1 3] row) get(The list(u8) [0 1 2 0] row))
-          acc
+            fold(Fn {line: display-frame i: s64}
+              oled-keys(line add(16 mul(add(sub(2 len(keys)) i) 8)) y get(keys i))
+              acc range(0 len(keys)))
       frame range(0 4))
 
 Def oled-home Fn {model: list(u8) mode: u8 target: u8 connection: u8 side: u8}
   Let {frame: oled-heading(str-cat(display-mode-label(mode) If eq(side 1) " L" " R"))
-       frame: display-text(frame 0 18 1 1 display-target-label(target))
-       state: Match connection [(1 "Offline") (2 "Seeking") (3 "Online") (_ "?")]
+       frame: display-text(frame 0 18 1 1 display-compact-target(target))
+       state: display-connection-label(connection false)
        frame: display-text(frame 0 31 1 0 state)
        frame: If eq(connection 3)
          Let {frame: display-arc(frame 16 60 15 225 90 1 2)
@@ -140,11 +136,10 @@ Def oled-shortcuts Fn {screen: u8 model: list(u8)}
 Def oled-menu Fn {screen: u8 model: list(u8) selected: s64 detail: string}
   Let {flags: display-get(model 7 0)
        count: display-menu-count(screen display-bit(flags 32))
-       title: Match screen [(2 "Braille") (3 "Ref.") (6 "Menu") (10 "Binding") (12 "Text")
-         (14 "UF2") (15 "Host") (17 "Dongle") (18 "Touch") (_ display-menu-title(screen false))]
+       title: display-compact-title(screen)
        frame: oled-heading(title)
        label: Match screen [
-         (9 "UF2 loader")
+         (9 display-loader-label(false))
          (11 display-capture-progress(model))
          (12 detail)
          (18 str-cat(get(display-touch-instructions 0) ". " get(display-touch-instructions 1) ". " get(display-touch-instructions 2)))
@@ -157,7 +152,7 @@ Def oled-menu Fn {screen: u8 model: list(u8) selected: s64 detail: string}
          oled-cells(frame 53 display-trigger-cells(model)) frame
        frame: If gt(len(notice) 0) oled-lines(frame 69 notice 3)
          If eq(screen 9)
-         oled-lines(frame 60 display-target-label(display-get(model 15 255)) 2)
+         oled-lines(frame 60 display-compact-target(display-get(model 15 255)) 2)
          If eq(screen 8) oled-lines(frame 69 detail 3)
          If eq(screen 14) If eq(selected 3) frame
            oled-lines(frame 72 display-boot-status(model selected) 2)

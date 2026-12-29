@@ -10,22 +10,25 @@ const dist = resolve(emulator, "dist");
 const components = resolve(dist, "components");
 const target = resolve(repo, "target", "emulator");
 const release = resolve(target, "wasm32-unknown-unknown", "release");
-const guest = resolve(repo, "clients/components/generated/toucan-keymap/keyboard.component.wasm");
 
 function run(command, args, env = process.env) {
   execFileSync(command, args, { cwd: repo, env, stdio: "inherit" });
 }
 
 await mkdir(components, { recursive: true });
-const { files, exports } = await transpile(guest, {
-  name: "toucan",
-  instantiation: "async",
-  base64Cutoff: 0,
-  nodejsCompat: false,
-  emitTypescriptDeclarations: false,
-});
-if (!["keyboard", "braille", "display"].every(name => exports.some(([key]) => key === name))) {
-  throw new Error("Toucan component is missing an interface. Run ./scripts/build --wasm-only.");
+for (const name of ["toucan-left", "toucan-prospector"]) {
+  const guest = resolve(repo, `clients/components/generated/${name}/keyboard.component.wasm`);
+  const { files, exports } = await transpile(guest, {
+    name,
+    instantiation: "async",
+    base64Cutoff: 0,
+    nodejsCompat: false,
+    emitTypescriptDeclarations: false,
+  });
+  if (!["keyboard", "braille", "display"].every(name => exports.some(([key]) => key === name))) {
+    throw new Error("Toucan component is missing an interface. Run ./scripts/build --wasm-only.");
+  }
+  await Promise.all(Object.entries(files).map(([file, data]) => writeFile(resolve(components, file), data)));
 }
 
 const env = { ...process.env, CARGO_TARGET_DIR: target };
@@ -34,7 +37,6 @@ run("cargo", [
 ], env);
 
 await Promise.all([
-  ...Object.entries(files).map(([file, data]) => writeFile(resolve(components, file), data)),
   copyFile(resolve(release, "kb_toucan_emulator.wasm"), resolve(components, "toucan-adapter.wasm")),
   ...["index.html", "style.css", "main.js", "keys.js", "display.js"].map(file =>
     copyFile(resolve(emulator, file), resolve(dist, file)),

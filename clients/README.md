@@ -9,7 +9,8 @@ All Wavelet client sources, generated components, and their build tooling live h
 | `session/` | Shared Rust application state for braille input, navigation, and bindings |
 | `components/toucan-keymap/` | Toucan conventional keymap |
 | `components/braille/` | Shared Wavelet braille client |
-| `components/display/` | Shared Wavelet scenes and menu navigation |
+| `components/ui/` | Shared menus, navigation, and key hints |
+| `components/display/` | MIP, TFT, and OLED renderers and page layouts |
 | `components/shift/`, `components/passthrough/` | Reusable keyboard middleware test fixtures |
 | `components/generated/` | Checked-in component/core artifacts used by tests and release builds |
 
@@ -22,7 +23,7 @@ cargo xtask build toucan-left
 cargo xtask build paintbrush-prospector
 ```
 
-These commands compile their canonical source into `target/components/`, run the native resource probe, and build firmware. The Toucan guest combines keyboard, braille, and display exports. The Paintbrush receiver guest combines braille and display exports. `--source path/to/client.wlt` overrides the source for a one-off build without changing release defaults.
+These commands compile their canonical source into `target/components/`, run the native resource probe, and build firmware. The [product catalog](build/src/products.rs) selects the input client and renderer for each build. Every display bundle includes the same Braille UI. Both Prospector builds use the TFT renderer. `--source path/to/client.wlt` overrides the source for a one-off build without changing release defaults.
 
 Regenerate all checked-in components after changing client sources:
 

@@ -1,6 +1,6 @@
 # Toucan browser emulator
 
-The browser runs the checked-in Toucan keyboard, braille and display guest as one WebAssembly Component instance per board that runs a guest. The left half processes input and draws its display, while the Prospector renders the forwarded display model on its LCD. Jco generates the browser bindings from the same component for both. The Rust host reuses the Toucan matrix layer switch, braille session, USB report handling, and LVGL renderer.
+The browser runs the checked-in Toucan keyboard, braille and display guest as one WebAssembly Component instance per board that runs a guest. The left half processes input and draws its display, while the Prospector renders the forwarded display model on its LCD. Jco builds each set of browser bindings from the corresponding production component in `toucan-left/` or `toucan-prospector/`. The Rust host reuses the Toucan matrix layer switch, braille session, USB report handling, and LVGL renderer.
 
 ## Build and run
 

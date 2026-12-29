@@ -526,6 +526,9 @@ mod ble_hid;
 #[cfg(feature = "toucan-display")]
 #[path = "bootloader_link.rs"]
 mod bootloader_link;
+#[cfg(feature = "toucan-display")]
+#[path = "braille_input.rs"]
+mod braille_input;
 #[cfg(any(feature = "toucan-display", feature = "toucan-dongle"))]
 #[path = "../../firmware/nrf52840/src/host_usb.rs"]
 pub(crate) mod receiver;

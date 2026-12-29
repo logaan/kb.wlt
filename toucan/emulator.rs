@@ -1,5 +1,12 @@
 #![cfg(target_arch = "wasm32")]
 
+#[path = "firmware/braille_input.rs"]
+mod braille_input;
+
+use kb_core::{
+    controls::{Controls, Mode},
+    split::Layout,
+};
 use std::cell::RefCell;
 
 use kb_client_session::{
@@ -109,6 +116,9 @@ impl Guest for BrowserGuest {
 }
 
 struct Emulator {
+    controls: Controls,
+    target: Target,
+    now: u32,
     layer_switch: BrailleSwitch,
     braille: bool,
     keys: u64,
@@ -129,6 +139,9 @@ impl Emulator {
         receiver.enable_standalone_receiver_menu();
         receiver.set_bootloader_devices(BOOTLOADER_PROSPECTOR);
         Self {
+            controls: Controls::default(),
+            target: Target::Prospector,
+            now: 0,
             layer_switch: BrailleSwitch::default(),
             braille: false,
             keys: 0,
@@ -158,11 +171,18 @@ impl Emulator {
         }
     }
 
-    fn update_braille(&mut self, keys: u16, now: u32) -> u32 {
-        let change = self
-            .session
-            .update(keys, now, &mut BrowserGuest::Toucan)
-            .unwrap();
+    fn update_braille(&mut self, keys: u64, now: u32) -> u32 {
+        let Some(change) = braille_input::update(
+            &mut self.session,
+            &mut self.controls,
+            keys,
+            now,
+            self.target,
+            &mut BrowserGuest::Toucan,
+        )
+        .unwrap() else {
+            return 0;
+        };
         if self.touch_menu && !self.session.menu_open() {
             self.blocked |= self.keys & !BRAILLE_THUMBS;
             self.touch_menu = false;
@@ -224,12 +244,26 @@ extern "C" fn braille_mask(keys: u64) -> u16 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn shortcut_number(keys: u64) -> u8 {
+    let mask = kb_core::matrix_link::shortcut_keys(keys);
+    if mask.is_power_of_two() {
+        mask.trailing_zeros() as u8 + 1
+    } else {
+        0
+    }
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn matrix(keys: u64, now: u32, ready: bool) -> u64 {
     EMULATOR.with_borrow_mut(|state| {
+        state.now = now;
         state.blocked &= keys;
         let layer_keys = keys & !state.blocked;
         let braille = state.layer_switch.update(now, ready.then_some(layer_keys));
         let mut saved = 0;
+        if !ready || braille != state.braille {
+            state.controls = Controls::default();
+        }
         if braille != state.braille {
             state.blocked |= braille_transition_blocked(braille, state.keys, keys);
             if braille && !state.touch_menu {
@@ -263,7 +297,7 @@ extern "C" fn braille_active() -> bool {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn braille_update(keys: u16, now: u32) -> u32 {
+extern "C" fn braille_update(keys: u64, now: u32) -> u32 {
     EMULATOR.with_borrow_mut(|state| state.update_braille(keys, now))
 }
 
@@ -295,6 +329,9 @@ extern "C" fn receiver_navigate(action: u8) -> u32 {
     };
     EMULATOR.with_borrow_mut(|state| {
         if state.receiver_linked {
+            if state.controls.screen() != 0 {
+                return 0;
+            }
             let opened = state.session.menu_open();
             let was_touch_menu = state.touch_menu;
             let change = state
@@ -365,7 +402,10 @@ extern "C" fn set_viewport(width: u16, height: u16) {
 #[unsafe(no_mangle)]
 extern "C" fn set_host_target(target: u8) {
     if let Some(target) = Target::from_byte(target) {
-        EMULATOR.with_borrow_mut(|state| state.session.set_host_target(target));
+        EMULATOR.with_borrow_mut(|state| {
+            state.target = target;
+            state.session.set_host_target(target)
+        });
     }
 }
 
@@ -397,7 +437,17 @@ extern "C" fn update_model(
         state.model = if standalone && state.receiver.menu_open() {
             state.receiver.model(links)
         } else if !standalone && (state.braille || state.session.menu_open()) {
-            state.session.model(links)
+            if state.controls.screen() != 0 {
+                Model::shortcut(
+                    links,
+                    &state.controls,
+                    Mode::Trio,
+                    Layout::Left,
+                    braille_input::shortcuts(state.target),
+                )
+            } else {
+                state.session.display(links, state.now)
+            }
         } else {
             Model::home(links)
         };

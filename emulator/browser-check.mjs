@@ -98,6 +98,14 @@ try {
     for (const code of codes.toReversed()) await page.keyboard.up(code);
     await page.waitForTimeout(40);
   }
+  const beforePicker = await canvas("#prospector");
+  await chord("KeyI", "KeyO");
+  const picker = await canvas("#prospector");
+  assert.notEqual(picker, beforePicker);
+  await chord("KeyR");
+  assert.notEqual(await canvas("#prospector"), picker);
+  await chord("KeyP");
+  assert.equal(await page.locator("#route").textContent(), "Prospector");
   const brailleHome = await canvas("#prospector");
   await chord("Space", "KeyF", "KeyD", "KeyS", "KeyV", "KeyC");
   const namespace = await canvas("#prospector");

@@ -5,7 +5,8 @@ use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
 use embassy_time::Timer;
-use kb_core::storage::SaveState;
+use kb_client_session::{Change, Session};
+use kb_core::{menu::BluetoothAction, preferences::Settings, storage::SaveState};
 
 #[derive(Clone, Copy)]
 pub struct ConfigBlob {
@@ -78,6 +79,21 @@ pub fn unsaved() -> bool {
 
 pub fn request_bluetooth(control: BluetoothControl) -> bool {
     CONTROLS.try_send(control).is_ok()
+}
+
+pub fn apply_change(app: &mut Session, change: &Change, save: impl FnOnce(&Settings) -> bool) {
+    if change.save && !save(&app.settings) {
+        app.busy();
+    }
+    if let Some(action) = change.bluetooth {
+        let control = match action {
+            BluetoothAction::Reconnect => BluetoothControl::Reconnect,
+            BluetoothAction::ClearBonds => BluetoothControl::ClearBonds,
+        };
+        if !request_bluetooth(control) {
+            app.busy();
+        }
+    }
 }
 
 pub fn bluetooth_enabled() -> bool {

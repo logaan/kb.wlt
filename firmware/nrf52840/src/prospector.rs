@@ -8,8 +8,15 @@ use kb_display::{
 
 static VIEW: Signal<CriticalSectionRawMutex, Scene> = Signal::new();
 
-pub fn present(scene: Scene) {
-    VIEW.signal(scene);
+pub(crate) const PANEL: kb_display::Panel = kb_display::Panel::Tft;
+
+pub(crate) fn present(
+    guest: &mut impl kb_component_runtime::DisplayGuest,
+    model: &[u8],
+    detail: &str,
+) -> Result<(), kb_component_runtime::Error> {
+    VIEW.signal(crate::ui::render(guest, PANEL, model, detail)?);
+    Ok(())
 }
 
 struct Bus<'a> {

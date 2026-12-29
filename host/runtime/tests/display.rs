@@ -1203,3 +1203,74 @@ fn both_receiver_bundles_render_the_same_screen_identically() {
         assert!(!a.as_slice().is_empty(), "screen {screen}");
     }
 }
+
+#[test]
+fn page_keys_follow_the_active_viewport_when_the_receiver_connects() {
+    let mut left = KeyboardComponent::new(MIP).unwrap();
+    let mut dock = KeyboardComponent::new(TFT_KEYBOARD).unwrap();
+    for (width, height, letters) in [(144, 168, 12), (280, 240, 16), (144, 168, 12)] {
+        let view = Viewport {
+            width,
+            height,
+            host_switch: true,
+        };
+        let page = left.navigate(4, 0, SPACE | 57, view).unwrap();
+        assert_eq!((page >> 8) as u16, letters);
+        assert_eq!(page, dock.navigate(4, 0, SPACE | 57, view).unwrap());
+    }
+}
+
+#[test]
+fn shortcut_choices_follow_capabilities_on_every_panel() {
+    use kb_core::{
+        controls::{Controls, Mode, Shortcuts},
+        split::Layout,
+    };
+    fn choices(guest: &mut impl DisplayGuest, width: u16, height: u16) {
+        for (modes, host) in [(7, true), (7, false), (4, true)] {
+            let mut controls = Controls::default();
+            let available = Shortcuts {
+                chord: 0x60,
+                modes,
+                target: Target::Usb,
+                host,
+            };
+            controls.sample(available.chord, available);
+            controls.sample(0, available);
+            let model = Model::shortcut(
+                Links::default(),
+                &controls,
+                Mode::Trio,
+                Layout::Left,
+                available,
+            );
+            let commands = guest
+                .render(width, height, model.bytes.as_slice(), "")
+                .unwrap();
+            let choices = labels(commands.as_slice());
+            for (key, label, enabled) in [
+                (1, "1 Solo", modes & 1 != 0),
+                (2, "2 Duo", modes & 2 != 0),
+                (3, "3 Trio", true),
+                (4, "4 Host", host),
+                (8, "8 Back", true),
+            ] {
+                assert_eq!(
+                    choices.contains(&label),
+                    enabled,
+                    "key {key} at {width}x{height}: {choices:?}"
+                );
+            }
+            controls.sample(8, available);
+            assert_eq!(controls.screen(), if host { 2 } else { 1 });
+        }
+    }
+    choices(&mut KeyboardComponent::new(MIP).unwrap(), 144, 168);
+    choices(&mut KeyboardComponent::new(TFT_KEYBOARD).unwrap(), 280, 240);
+    choices(
+        &mut BrailleComponent::new(PAINTBRUSH_HALF).unwrap(),
+        32,
+        128,
+    );
+    choices(&mut BrailleComponent::new(TFT_BRAILLE).unwrap(), 280, 240);
+}

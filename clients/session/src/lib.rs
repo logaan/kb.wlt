@@ -9,11 +9,11 @@ use kb_core::{
     chord::{CHORD_MASK, RecentChord, SPACE_DOT},
     controls::{Controls, Mode as KeyboardMode, Shortcuts},
     host_target::{Target, TargetConnection},
-    split::Layout,
     menu::{BluetoothAction, Effect, Notice, State},
     pipeline::Bounded,
     preferences::{BrailleMode, Engine, Fallback, Output, Settings},
     reference::{Action, LEADER, Mode},
+    split::Layout,
 };
 use labels::{Label, escaped, release_label};
 

@@ -1,46 +1,5 @@
 Package "kb:braille-display@0.1.0"
 
-Def display-header-h Fn {w: s64} If display-wide(w) 40 25
-Def display-footer-h Fn {w: s64} If display-wide(w) 34 25
-Def display-menu-row-h Fn {w: s64} If display-wide(w) 34 23
-
-Def renderer-columns Fn {section: s64 w: s64}
-  If lt(section 4) If display-wide(w) 4 3 1
-
-Def display-reference-row-h Fn {section: s64 w: s64}
-  If display-wide(w) 35 If ge(section 6) 44 24
-
-Def display-row-space Fn {w: s64 h: s64}
-  sub(h add(add(display-header-h(w) display-footer-h(w)) 6))
-
-Def display-reference-rows Fn {section: s64 w: s64 h: s64}
-  If lt(section 4) 4
-    Let {legend: If ge(section 6) display-footer-h(w) 0}
-      max(1 min(6 div(sub(display-row-space(w h) legend) display-reference-row-h(section w))))
-
-Def renderer-page Fn {section: s64 w: s64 h: s64}
-  mul(renderer-columns(section w) display-reference-rows(section w h))
-
-Def display-menu-preview-h Fn {screen: u8} If eq(screen 8) 50 0
-
-Def display-menu-list-row-h Fn {screen: u8 w: s64 h: s64 host-switch: bool}
-  If If eq(screen 2) true eq(screen 6)
-    If If display-wide(w) true host-switch
-      div(display-row-space(w h) display-menu-count(screen host-switch))
-      display-menu-row-h(w)
-    display-menu-row-h(w)
-
-Def renderer-menu-rows Fn {screen: u8 w: s64 h: s64 host-switch: bool}
-  Let {available: sub(display-row-space(w h) display-menu-preview-h(screen))}
-    max(1 min(If eq(screen 15) 4 8 div(available display-menu-list-row-h(screen w h host-switch))))
-
-Def renderer-help-rows The s64 4
-
-Def display-body-h Fn {w: s64} If display-wide(w) 31 22
-Def display-font-size Fn {w: s64 size: u8}
-  If display-wide(w) Match size [(1 36) (2 48) (_ 28)]
-    If eq(size 2) 32 20
-
 Def display-available-glyph-width Fn {glyph: string}
   If lt(glyph " ") 320
   If gt(glyph "~") 320
@@ -233,7 +192,7 @@ Def display-home Fn {w: s64 h: s64 model: list(u8)}
        selection: display-get(model 15 255)
        target: display-target-label(selection)
        connection: display-get(model 16 0)
-       status: Match connection [(1 "Offline") (2 "Connecting") (3 "Connected") (_ "Unknown")]
+       status: display-connection-label(connection true)
        battery-y: sub(h If wide 86 81)
        mid: div(w 2)
        left: If wide add(div(w 5) 4) div(w 4)
@@ -535,7 +494,7 @@ Def display-menu Fn {screen: u8 w: s64 h: s64 model: list(u8) selected: s64 deta
                   frame: display-text(frame 8 add(top mul(step 2)) 1 0 If display-bit(flags 2) If display-wide(w) "Right connected" "Right online" "Right offline")
                   button-y: add(top mul(step 3))
                   frame: display-selection(frame 1 button-y sub(w 2) step wide)}
-              display-text(frame 8 add(button-y 2) 1 0 If wide "UF2 Bootloader" "UF2 loader"))
+              display-text(frame 8 add(button-y 2) 1 0 display-loader-label(wide)))
          (11 Let {frame: display-text(frame 8 top 1 0 display-capture-progress(model))}
                display-triggers(frame w add(top step) model))
          (12 If eq(len(detail) 0) frame
@@ -551,7 +510,7 @@ Def display-menu Fn {screen: u8 w: s64 h: s64 model: list(u8) selected: s64 deta
     If settings-notice frame If eq(screen 17) frame display-bar(frame w h screen)
 
 Def display-touch-help Fn {w: s64 h: s64}
-  Let {frame: display-heading(display-empty w "Touch Help")
+  Let {frame: display-heading(display-empty w display-menu-title(18 display-wide(w)))
        top: add(display-header-h(w) 8)
        step: add(display-body-h(w) 4)
        frame: display-text(frame 8 top 1 0 get(display-touch-instructions 0))
@@ -559,7 +518,7 @@ Def display-touch-help Fn {w: s64 h: s64}
     display-text(frame 8 add(top mul(step 2)) 1 0 get(display-touch-instructions 2))
 
 Def display-host-help Fn {w: s64 h: s64}
-  Let {frame: display-heading(display-empty w "Host Target")
+  Let {frame: display-heading(display-empty w display-menu-title(15 display-wide(w)))
        top: add(display-header-h(w) 6)
        step: add(display-body-h(w) 2)
        frame: display-text(frame 7 top 1 0 get(display-host-help-lines 0))
@@ -569,7 +528,7 @@ Def display-host-help Fn {w: s64 h: s64}
     display-bar(frame w h 13)
 
 Def display-help Fn {w: s64 h: s64 selected: s64}
-  Let {frame: display-heading(display-empty w "Help")
+  Let {frame: display-heading(display-empty w display-menu-title(13 display-wide(w)))
        start: mul(div(min(selected sub(display-help-entry-count 1)) renderer-help-rows) renderer-help-rows)
        count: min(renderer-help-rows sub(display-help-entry-count start))
        top: add(display-header-h(w) 4)
@@ -604,8 +563,7 @@ Def display-shortcuts Fn {screen: u8 w: s64 h: s64 model: list(u8)}
          frame range(0 len(choices)))}
     display-centered(frame 0 w sub(h display-footer-h(w)) 1 0 display-shortcut-back w)
 
-Def renderer-frame Fn {screen: u8 selected: s64 model: list(u8) detail: string width: u16 height: u16}
-  Let {w: display-width(width) h: display-height(height)}
+Def standard-frame Fn {screen: u8 selected: s64 model: list(u8) detail: string w: s64 h: s64}
     Match screen [
       (0 display-home(w h model))
       (16 display-home(w h model))

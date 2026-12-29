@@ -1,5 +1,6 @@
 use kb_component_build::{
-    Contract, compile, compile_chain, compile_firmware, compile_optimized, compile_with_renderer, products,
+    Contract, compile, compile_chain, compile_firmware, compile_optimized, compile_with_renderer,
+    products,
 };
 use std::path::Path;
 

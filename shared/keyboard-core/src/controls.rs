@@ -71,9 +71,9 @@ impl Controls {
         }
         let index = keys.trailing_zeros() as u8;
         let choice = match (self.screen, index) {
-            (1, 0..=2) if shortcuts.modes & keys != 0 => {
-                Some(Choice::Mode([Mode::Solo, Mode::Duo, Mode::Trio][usize::from(index)]))
-            }
+            (1, 0..=2) if shortcuts.modes & keys != 0 => Some(Choice::Mode(
+                [Mode::Solo, Mode::Duo, Mode::Trio][usize::from(index)],
+            )),
             (1, 3) if shortcuts.host => {
                 self.screen = 2;
                 self.cursor = (shortcuts.target as u8).clamp(1, 6);

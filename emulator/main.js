@@ -56,7 +56,7 @@ function makeDotCell(dot) {
   return cell;
 }
 
-function updateLegends(braille, thumbs, base, dots) {
+function updateLegends(braille, thumbs, base, dots, shortcuts) {
   mode.textContent = braille ? "Braille" : "QWERTY";
   element("reference-help").hidden = !braille;
   element("viewer-reference-help").hidden = !braille;
@@ -65,7 +65,7 @@ function updateLegends(braille, thumbs, base, dots) {
     const dot = mask && mask < 256 ? Math.log2(mask) + 1 : 0;
     const input = inputLabel(positions[position].code);
     const toggle = Boolean(thumbs & keyBit(position));
-    const label = toggle ? "BRL" : mask === 256 ? "Space" : base[position] && !braille ? usageLabel(base[position]) : "";
+    const label = toggle ? "BRL" : mask === 256 ? "Space" : braille && shortcuts[position] ? String(shortcuts[position]) : base[position] && !braille ? usageLabel(base[position]) : "";
     const description = dot ? String.fromCodePoint(0x2800 | mask) : toggle ? "Braille layer" : label || "Unassigned";
     keycap.toggleAttribute("data-dot", dot !== 0);
     keycap.toggleAttribute("data-layer-switch", toggle);
@@ -241,7 +241,8 @@ function resizeDisplays() {
 }
 
 async function run() {
-  const { instantiate } = await import("./components/toucan.js");
+  const mip = await import("./components/toucan-left.js");
+  const tft = await import("./components/toucan-prospector.js");
   const modules = new Map();
   function loadModule(path) {
     if (!modules.has(path)) {
@@ -250,7 +251,7 @@ async function run() {
     }
     return modules.get(path);
   }
-  const [receiver, left] = await Promise.all([instantiate(loadModule, {}), instantiate(loadModule, {})]);
+  const [receiver, left] = await Promise.all([tft.instantiate(loadModule, {}), mip.instantiate(loadModule, {})]);
   const { keyboard, braille, display } = left;
   const sink = reportSink();
   const adapter = await loadCore("toucan-adapter.wasm", {
@@ -282,6 +283,7 @@ async function run() {
   const drawToucanDisplay = makeDisplay(element("toucan-display"), 1, adapter);
   const baseKeys = readBaseKeys(keyboard);
   const thumbs = adapter.braille_thumbs();
+  const shortcuts = positions.map((_, position) => adapter.shortcut_number(keyBit(position)));
   const dots = positions.map((_, position) => adapter.braille_mask(keyBit(position)));
   const inputs = new Map();
   let componentState = new Uint8Array();
@@ -478,11 +480,11 @@ async function run() {
     }
     if (nextLayer !== brailleActive) {
       brailleActive = nextLayer;
-      updateLegends(brailleActive, thumbs, baseKeys, dots);
+      updateLegends(brailleActive, thumbs, baseKeys, dots, shortcuts);
     }
 
     if (ready && brailleActive) {
-      if (adapter.braille_update(adapter.braille_mask(keys), nowMs)) saveSettings(adapter);
+      if (adapter.braille_update(keys, nowMs)) saveSettings(adapter);
     } else if (ready && (keys !== previousKeys || (wakeAt !== undefined && ((nowMs - wakeAt) | 0) >= 0))) {
       const result = keyboard.process(componentState, { events: keyEdges(previousKeys, keys, nowMs), nowMs });
       const [state, actions] = keyboard.transformOutput(result.state, result.actions);
@@ -539,7 +541,7 @@ async function run() {
     setTarget(0);
   }
 
-  updateLegends(false, thumbs, baseKeys, dots);
+  updateLegends(false, thumbs, baseKeys, dots, shortcuts);
   keycaps.forEach((keycap, position) => {
     keycap.disabled = false;
     keycap.addEventListener("pointerdown", event => {

@@ -1,12 +1,12 @@
-use super::{relay, right_link, route};
+use super::{braille_input, relay, right_link, route};
 use crate::{local_ui::LocalUi, usb_hid::Output};
 use kb_client_session::{
     BOOTLOADER_LEFT, BOOTLOADER_PROSPECTOR, BOOTLOADER_RIGHT, Change, Links, Model, Session,
 };
 use kb_component_runtime::{Error, KeyboardComponent};
 use kb_core::{
-    controls::{Choice, Mode, Shortcuts},
-    matrix_link::{BrailleSwitch, braille_keys, braille_transition_blocked, shortcut_keys},
+    controls::Mode,
+    matrix_link::{BrailleSwitch, braille_keys, braille_transition_blocked},
     pipeline::{Bounded, Input, KeyEvent, KeyState},
     report_state::ReportState,
     split::Layout,
@@ -167,19 +167,14 @@ pub(super) async fn process_keys() {
             let result = if transition && !braille && !touch_menu {
                 final_change
             } else if braille || touch_menu {
-                let (consumed, choice) = ui.controls.sample(shortcut_keys(keys), shortcuts());
-                if consumed {
-                    app.cancel_for_link_change(braille_keys(keys));
-                    Ok(match choice {
-                        Some(Choice::Target(target)) => Some(Change {
-                            target: Some(target),
-                            ..Default::default()
-                        }),
-                        _ => None,
-                    })
-                } else {
-                    app.update(braille_keys(keys), sample.now, guest).map(Some)
-                }
+                braille_input::update(
+                    &mut app,
+                    &mut ui.controls,
+                    keys,
+                    sample.now,
+                    route::target(),
+                    guest,
+                )
             } else {
                 base.process(guest, keys, sample.now).await.map(|()| None)
             };
@@ -251,15 +246,6 @@ pub(super) async fn process_keys() {
     }
 }
 
-fn shortcuts() -> Shortcuts {
-    Shortcuts {
-        chord: 0x60,
-        modes: 4,
-        target: route::target(),
-        host: true,
-    }
-}
-
 fn display_model(
     ui: &mut LocalUi,
     app: &mut Session,
@@ -280,7 +266,14 @@ fn display_model(
     } else {
         Model::home(links)
     };
-    ui.project(app, model, links, Mode::Trio, Layout::Left, shortcuts())
+    ui.project(
+        app,
+        model,
+        links,
+        Mode::Trio,
+        Layout::Left,
+        braille_input::shortcuts(route::target()),
+    )
 }
 
 async fn apply_change(
@@ -308,7 +301,7 @@ async fn apply_change(
     if change.reset {
         gate.acknowledge_generation(route::invalidate_pending_reports());
     }
-    crate::ui::apply_settings(app, &change, route::save);
+    crate::settings::apply_change(app, &change, route::save);
     if let Some(token) = route::connection().token() {
         for stroke in change.strokes.as_slice() {
             if !route::send(token, Output::Stroke(*stroke)).await {

@@ -1,7 +1,10 @@
 mod install_kit;
 mod probe;
 
-use kb_component_build::{Contract, compile_with_renderer, products::{self, Renderer}};
+use kb_component_build::{
+    Contract, compile_with_renderer,
+    products::{self, Renderer},
+};
 use std::{
     env,
     error::Error,
@@ -167,7 +170,8 @@ fn build(name: &str, options: &[String]) -> Result {
     let component_dir = root.join("target/components").join(&artifact_name);
     let source = source.canonicalize()?;
     let product = target.product;
-    let artifacts = compile_with_renderer(&source, &component_dir, product.contract, product.renderer)?;
+    let artifacts =
+        compile_with_renderer(&source, &component_dir, product.contract, product.renderer)?;
     probe::check(
         product.contract,
         core::slice::from_ref(&artifacts.core_path),

@@ -1,6 +1,6 @@
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::Instant;
-use kb_client_session::{BOOTLOADER_PROSPECTOR, Links, Model, Session};
+use kb_client_session::{BOOTLOADER_PROSPECTOR, Links, Session};
 use kb_component_runtime::DisplayGuest;
 use kb_core::{
     KeyStroke,
@@ -13,20 +13,6 @@ use kb_core::{
 pub static OUTPUT: Channel<CriticalSectionRawMutex, (u32, crate::usb_hid::Output), 64> =
     Channel::new();
 
-pub(crate) fn present(
-    client: &mut impl DisplayGuest,
-    model: Model,
-) -> Result<(), kb_component_runtime::Error> {
-    let scene = crate::ui::render(
-        client,
-        kb_display::Panel::Tft,
-        model.bytes.as_slice(),
-        model.detail.as_str(),
-    )?;
-    crate::prospector::present(scene);
-    Ok(())
-}
-
 pub async fn run<G: DisplayGuest>(
     component: &mut Option<G>,
     mut next: impl AsyncFnMut(bool) -> Option<(kb_core::split::Update, Links)>,
@@ -35,7 +21,8 @@ pub async fn run<G: DisplayGuest>(
         .and_then(|blob| Settings::decode(blob.as_slice()).ok())
         .unwrap_or_default();
     let mut app = Session::new(settings);
-    app.set_viewport(280, 240);
+    let (width, height) = crate::prospector::PANEL.dimensions();
+    app.set_viewport(width, height);
     app.set_bootloader_devices(BOOTLOADER_PROSPECTOR);
     let mut pending = Bounded::<KeyStroke, 128>::default();
     let mut input = InputGate::new();
@@ -102,7 +89,7 @@ pub async fn run<G: DisplayGuest>(
                     .extend_from_slice(change.strokes.as_slice())
                     .unwrap();
             }
-            crate::ui::apply_settings(&mut app, &change, |settings| {
+            crate::settings::apply_change(&mut app, &change, |settings| {
                 let mut bytes = [0; ENCODED_LEN];
                 settings.encode(&mut bytes).is_ok() && crate::settings::request_save(&bytes)
             });
@@ -123,7 +110,9 @@ pub async fn run<G: DisplayGuest>(
         let model = app.display(links, Instant::now().as_millis() as u32);
         if displayed != Some(model) {
             crate::split::publish_model(model);
-            if present(client, model).is_ok() {
+            if crate::prospector::present(client, model.bytes.as_slice(), model.detail.as_str())
+                .is_ok()
+            {
                 displayed = Some(model);
             }
         }

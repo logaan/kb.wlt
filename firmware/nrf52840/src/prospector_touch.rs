@@ -123,7 +123,8 @@ impl Standalone {
     pub(crate) fn new() -> Self {
         let mut session =
             kb_client_session::Session::new(kb_core::preferences::Settings::default());
-        session.set_viewport(280, 240);
+        let (width, height) = crate::prospector::PANEL.dimensions();
+        session.set_viewport(width, height);
         session.enable_standalone_receiver_menu();
         session.set_bootloader_devices(kb_client_session::BOOTLOADER_PROSPECTOR);
         Self(session)

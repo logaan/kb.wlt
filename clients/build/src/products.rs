@@ -23,10 +23,22 @@ impl Renderer {
     pub(crate) fn sources(self) -> &'static [&'static str] {
         match self {
             Self::None => &[],
-            Self::Mip => &["display/standard.wlt", "display/small.wlt"],
-            Self::Tft => &["display/standard.wlt", "display/large.wlt"],
-            Self::Portrait => &["display/portrait.wlt"],
-            Self::Preview => &["display/standard.wlt", "display/dual.wlt"],
+            Self::Mip => &[
+                "display/paging.wlt",
+                "display/standard.wlt",
+                "display/mip.wlt",
+            ],
+            Self::Tft => &[
+                "display/paging.wlt",
+                "display/standard.wlt",
+                "display/tft.wlt",
+            ],
+            Self::Portrait => &["ui/key_hints.wlt", "display/oled.wlt"],
+            Self::Preview => &[
+                "display/paging.wlt",
+                "display/standard.wlt",
+                "display/dual.wlt",
+            ],
         }
     }
 }

@@ -424,10 +424,7 @@ mod dock {
                     });
             let current = (latest, home);
             if previous != Some(current) {
-                if let Ok(scene) =
-                    crate::ui::render(&mut guest, kb_display::Panel::Tft, model, detail)
-                {
-                    crate::prospector::present(scene);
+                if crate::prospector::present(&mut guest, model, detail).is_ok() {
                     TOUCH_FRAME.lock(|frame| frame.set(latest.map(|model| model.sequence)));
                     previous = Some(current);
                 }

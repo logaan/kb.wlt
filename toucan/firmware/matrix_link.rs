@@ -404,7 +404,10 @@ mod shortcut_tests {
         let mut controls = Controls::default();
         let open = (1 << 8) | (1 << 9);
         for matrix in [open, open | (1 << 13), open, 0] {
-            assert_eq!(controls.sample(shortcut_keys(matrix), shortcuts), (false, None));
+            assert_eq!(
+                controls.sample(shortcut_keys(matrix), shortcuts),
+                (false, None)
+            );
         }
         controls.sample(shortcut_keys(open), shortcuts);
         assert_eq!(controls.sample(0, shortcuts), (true, None));

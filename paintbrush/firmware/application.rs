@@ -185,7 +185,7 @@ pub(crate) async fn run(
                 route::invalidate_pending_reports();
                 crate::bootloader::enter_uf2().await;
             }
-            crate::ui::apply_settings(&mut app, &change, |settings| save(selected, settings));
+            crate::settings::apply_change(&mut app, &change, |settings| save(selected, settings));
             for stroke in change.strokes.as_slice() {
                 if !route::send(link.generation(), Output::Stroke(*stroke)).await {
                     break;
