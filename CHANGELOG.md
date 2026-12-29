@@ -54,6 +54,8 @@
 
 ### Fixed
 
+- Fixed a startup stack overflow while loading saved Bluetooth devices that could leave the Toucan left display showing static and prevent USB detection.
+
 - Enabled the Bluetooth controller commands used when pairings change. Toucan Settings now includes the host picker, and radio notices leave menu choices visible.
 
 - Toucan prioritizes keyboard discovery while waiting for a Bluetooth host. Switching Bluetooth slots reuses the HID service, and right-half key updates continue during bootloader status checks. The left display shows the menu chord and battery estimates use the XIAO Plus divider.

@@ -231,33 +231,41 @@ pub fn encode_records<'a>(records: &Records, output: &'a mut [u8]) -> Result<&'a
 }
 
 pub fn decode_records(payload: &[u8]) -> Result<Records, CodecError> {
-    let records = if let Some(payload) = payload.strip_prefix(&RECORD_PREFIX) {
-        exact(payload)?
-    } else if let Some(payload) = payload.strip_prefix(&UNNAMED_PREFIX) {
-        let (bonds, clients) = exact(payload)?;
-        Records {
-            bonds,
-            clients,
-            ..Default::default()
-        }
-    } else if let Some(payload) = payload.strip_prefix(&LEGACY_RECORD_PREFIX) {
-        let (bonds, clients): (LegacyBonds, [ClientAttributes; 4]) = exact(payload)?;
-        let mut records = Records {
-            bonds: expand(bonds),
-            ..Default::default()
-        };
-        records.clients[..clients.len()].copy_from_slice(&clients);
-        records
-    } else {
-        Records {
-            bonds: decode_without_clients(payload)?,
-            ..Default::default()
-        }
-    };
-    if !records.clients.iter().all(ClientAttributes::valid) {
-        return Err(CodecError::InvalidPayload);
-    }
+    let mut records = Records::default();
+    records.restore_payload(payload)?;
     Ok(records)
+}
+
+impl Records {
+    fn restore_payload(&mut self, payload: &[u8]) -> Result<(), CodecError> {
+        let (bonds, clients, names): (Bonds, [ClientAttributes; MAX_BONDS], [&str; MAX_BONDS]) =
+            if let Some(payload) = payload.strip_prefix(&RECORD_PREFIX) {
+                exact(payload)?
+            } else if let Some(payload) = payload.strip_prefix(&UNNAMED_PREFIX) {
+                let (bonds, clients) = exact(payload)?;
+                (bonds, clients, [""; MAX_BONDS])
+            } else if let Some(payload) = payload.strip_prefix(&LEGACY_RECORD_PREFIX) {
+                let (bonds, legacy): (LegacyBonds, [ClientAttributes; 4]) = exact(payload)?;
+                let mut clients = [ClientAttributes::default(); MAX_BONDS];
+                clients[..legacy.len()].copy_from_slice(&legacy);
+                (expand(bonds), clients, [""; MAX_BONDS])
+            } else {
+                (
+                    decode_without_clients(payload)?,
+                    Default::default(),
+                    [""; MAX_BONDS],
+                )
+            };
+        if !clients.iter().all(ClientAttributes::valid) {
+            return Err(CodecError::InvalidPayload);
+        }
+        self.bonds = bonds;
+        self.clients = clients;
+        for (slot, text) in self.names.iter_mut().zip(names) {
+            *slot = Name::from_gap(text.as_bytes());
+        }
+        Ok(())
+    }
 }
 
 pub fn encode<'a>(bonds: &Bonds, output: &'a mut [u8]) -> Result<&'a [u8], CodecError> {
@@ -316,28 +324,36 @@ pub struct SavedBonds {
     pub names: [Name; MAX_BONDS],
 }
 
-pub fn decode_pages(first: &[u8], second: &[u8]) -> Option<SavedBonds> {
-    let mut selected: Option<SavedBonds> = None;
-    for (slot, page) in [first, second].into_iter().enumerate() {
-        let Ok(envelope) = kb_core::storage::decode(page) else {
-            continue;
-        };
-        let Ok(records) = decode_records(envelope.payload) else {
-            continue;
-        };
-        if selected.as_ref().is_none_or(|previous| {
-            kb_core::storage::generation_is_newer(envelope.generation, previous.generation)
+impl Records {
+    #[inline(never)]
+    pub fn restore_page(&mut self, page: &[u8], current: Option<u32>) -> Option<u32> {
+        let envelope = kb_core::storage::decode(page).ok()?;
+        if current.is_some_and(|generation| {
+            !kb_core::storage::generation_is_newer(envelope.generation, generation)
         }) {
-            selected = Some(SavedBonds {
-                slot,
-                generation: envelope.generation,
-                bonds: records.bonds,
-                clients: records.clients,
-                names: records.names,
-            });
+            return None;
+        }
+        self.restore_payload(envelope.payload).ok()?;
+        Some(envelope.generation)
+    }
+}
+
+pub fn decode_pages(first: &[u8], second: &[u8]) -> Option<SavedBonds> {
+    let mut records = Records::default();
+    let mut selected = None;
+    for (slot, page) in [first, second].into_iter().enumerate() {
+        if let Some(generation) = records.restore_page(page, selected.map(|(_, g)| g)) {
+            selected = Some((slot, generation));
         }
     }
-    selected
+    let (slot, generation) = selected?;
+    Some(SavedBonds {
+        slot,
+        generation,
+        bonds: records.bonds,
+        clients: records.clients,
+        names: records.names,
+    })
 }
 
 pub fn inserting(bonds: &Bonds, bond: &BondInformation) -> Bonds {
@@ -457,6 +473,22 @@ mod tests {
         assert_eq!(saved.slot, 0);
         assert_eq!(saved.generation, 5);
         assert_eq!(saved.bonds, bonds);
+    }
+
+    #[test]
+    fn reusing_one_page_buffer_preserves_names_when_a_newer_record_is_invalid() {
+        let mut source = Records::default().inserting(&bond(1));
+        source.names[0] = Name::from_gap(b"Paired phone");
+        let mut payload = [0; MAX_PAYLOAD_LEN];
+        let mut page = [0; kb_core::storage::MAX_ENCODED_LEN];
+        kb_core::storage::encode(encode_records(&source, &mut payload).unwrap(), 5, &mut page)
+            .unwrap();
+        let mut restored = Records::default();
+        let current = restored.restore_page(&page, None);
+        assert_eq!(current, Some(5));
+        kb_core::storage::encode(b"KBB6broken", 6, &mut page).unwrap();
+        assert_eq!(restored.restore_page(&page, current), None);
+        assert_eq!(restored, source);
     }
 
     #[test]

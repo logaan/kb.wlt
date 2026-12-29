@@ -98,17 +98,15 @@ impl<'d> BondStore<'d> {
 
     pub fn load_all(&mut self) -> Result<kb_bond_storage::Bonds, Error> {
         if !self.records_loaded {
-            let mut pages = [[0; MAX_ENCODED_LEN]; 2];
-            self.flash.read(PAGES[0], &mut pages[0])?;
-            self.flash.read(PAGES[1], &mut pages[1])?;
-            if let Some(selected) = kb_bond_storage::decode_pages(&pages[0], &pages[1]) {
-                self.records = Records {
-                    bonds: selected.bonds,
-                    clients: selected.clients,
-                    names: selected.names,
-                };
-                self.slot = Some(selected.slot);
-                self.generation = selected.generation;
+            for (slot, address) in PAGES.into_iter().enumerate() {
+                self.flash.read(address, &mut self.encoded.0)?;
+                if let Some(generation) = self
+                    .records
+                    .restore_page(&self.encoded.0, self.slot.map(|_| self.generation))
+                {
+                    self.slot = Some(slot);
+                    self.generation = generation;
+                }
             }
             publish(&self.records);
             self.records_loaded = true;
